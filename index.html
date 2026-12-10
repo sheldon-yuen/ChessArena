@@ -1231,24 +1231,30 @@ function joinPrivateOnlineRoom() {
 }
 
 // ============================================================================
-// BOT BRIDGE TO chessbot.html (window.ChessArenaBot)
+// BOT BRIDGE TO chessbot.html (window.ChessArenaBot) WITH ERROR & FALLBACK GUARD
 // ============================================================================
 let ChessArenaBot = null;
 let selectedBotLevel = 'beginner';
 let botTurnTimer = null;
+let botWatchdogTimer = null;
+let botDidTacticalActionThisTurn = false;
 
 function syncBotBridge() {
-  const frame = document.getElementById('botBridgeFrame');
-  if (frame && frame.contentWindow && frame.contentWindow.ChessArenaBot) {
-    ChessArenaBot = frame.contentWindow.ChessArenaBot;
-    ChessArenaBot.setDifficulty(selectedBotLevel);
+  try {
+    const frame = document.getElementById('botBridgeFrame');
+    if (frame && frame.contentWindow && frame.contentWindow.ChessArenaBot) {
+      ChessArenaBot = frame.contentWindow.ChessArenaBot;
+      ChessArenaBot.setDifficulty(selectedBotLevel);
+    }
+  } catch (err) {
+    ChessArenaBot = null;
   }
 }
 
 function onBotFrameLoaded() {
   syncBotBridge();
   if (matchMode === 'ai' && turn === 'b' && !gameOver && !pendingAbilityPlayer && !pendingPromotion) {
-    scheduleBotTurn();
+    scheduleBotTurn(false);
   }
 }
 
@@ -1277,22 +1283,24 @@ const FALLBACK_BOT = {
     const myCoins = (ctx.coins && ctx.coins[color]) || 0;
     const elo = this.eloByLevel[selectedBotLevel] || 150;
 
-    if (Array.isArray(ctx.spawnZones) && ctx.spawnZones.length > 0 && (elo >= 800 || Math.random() < 0.35)) {
-      const spot = ctx.spawnZones[Math.floor(Math.random() * ctx.spawnZones.length)];
-      return { kind: 'spawn', r: spot.r, c: spot.c };
-    }
+    if (!ctx.skipTactical) {
+      if (Array.isArray(ctx.spawnZones) && ctx.spawnZones.length > 0 && (elo >= 800 || Math.random() < 0.35)) {
+        const spot = ctx.spawnZones[Math.floor(Math.random() * ctx.spawnZones.length)];
+        return { kind: 'spawn', r: spot.r, c: spot.c };
+      }
 
-    if (Array.isArray(ctx.buyZones) && ctx.buyZones.length > 0 && elo >= 800 && Math.random() < 0.65) {
-      const candidates = [
-        { type: 'q', cost: 9, minElo: 1200 },
-        { type: 'r', cost: 5, minElo: 800 },
-        { type: 'n', cost: 3, minElo: 800 },
-        { type: 'p', cost: 1, minElo: 800 }
-      ];
-      for (const c of candidates) {
-        if (elo >= c.minElo && myCoins >= c.cost) {
-          const spot = ctx.buyZones[Math.floor(Math.random() * ctx.buyZones.length)];
-          return { kind: 'buy', type: c.type, cost: c.cost, r: spot.r, c: spot.c };
+      if (Array.isArray(ctx.buyZones) && ctx.buyZones.length > 0 && elo >= 800 && Math.random() < 0.5) {
+        const candidates = [
+          { type: 'q', cost: 9, minElo: 1200 },
+          { type: 'r', cost: 5, minElo: 800 },
+          { type: 'n', cost: 3, minElo: 800 },
+          { type: 'p', cost: 1, minElo: 800 }
+        ];
+        for (const c of candidates) {
+          if (elo >= c.minElo && myCoins >= c.cost) {
+            const spot = ctx.buyZones[Math.floor(Math.random() * ctx.buyZones.length)];
+            return { kind: 'buy', type: c.type, cost: c.cost, r: spot.r, c: spot.c };
+          }
         }
       }
     }
@@ -1326,6 +1334,17 @@ const FALLBACK_BOT = {
 function activeBot() {
   syncBotBridge();
   return ChessArenaBot || FALLBACK_BOT;
+}
+
+function clearBotTimers() {
+  if (botTurnTimer) {
+    clearTimeout(botTurnTimer);
+    botTurnTimer = null;
+  }
+  if (botWatchdogTimer) {
+    clearTimeout(botWatchdogTimer);
+    botWatchdogTimer = null;
+  }
 }
 
 function getSafeSpawnCandidatesForColor(color) {
@@ -1367,33 +1386,28 @@ function getSafeBuyCandidatesForColor(color, type) {
   return list;
 }
 
-function scheduleBotTurn() {
-  if (botTurnTimer) clearTimeout(botTurnTimer);
+function scheduleBotTurn(isFollowUpAfterTactical = false) {
+  clearBotTimers();
+  if (!isFollowUpAfterTactical) {
+    botDidTacticalActionThisTurn = false;
+  }
+
   botTurnTimer = setTimeout(() => {
     runBotTurnNow();
   }, 320);
+
+  // Watchdog: if the bot ever gets stalled for > 2.5 seconds, force a valid move
+  botWatchdogTimer = setTimeout(() => {
+    if (!gameOver && matchMode === 'ai' && turn === 'b' && !pendingAbilityPlayer && !pendingPromotion) {
+      executeEmergencyBotFallbackMove();
+    }
+  }, 2500);
 }
 
-function runBotTurnNow() {
+function executeEmergencyBotFallbackMove() {
   if (gameOver || matchMode !== 'ai' || turn !== 'b' || pendingAbilityPlayer || pendingPromotion) return;
 
-  // If bot saved Citadel Bastion Queen and has a normal Queen on the board, convert it automatically
-  if (savedAbilities.b.has('bastion_queen') && hasNormalQueenOnBoard(board, 'b')) {
-    const qPos = findFirstNormalQueen(board, 'b');
-    if (qPos) {
-      board[qPos.r][qPos.c] = { type: 'q', color: 'b', bastion: true };
-      savedAbilities.b.delete('bastion_queen');
-      passives.b.add('bastion_queen');
-      log(`🏰 ${blackPlayerName} activated saved Citadel Bastion Queen on their Queen!`);
-      updateUI();
-    }
-  }
-
-  const bot = activeBot();
-  const spawnZones = getSafeSpawnCandidatesForColor('b');
-  const buyZones = getSafeBuyCandidatesForColor('b', 'n');
-
-  const action = bot.chooseTurnAction({
+  const fallbackAction = FALLBACK_BOT.chooseTurnAction({
     board: cloneBoard(board),
     color: 'b',
     coins: { ...coins },
@@ -1403,47 +1417,145 @@ function runBotTurnNow() {
       w: { ...castlingRights.w },
       b: { ...castlingRights.b }
     },
-    spawnZones,
-    buyZones
+    spawnZones: [],
+    buyZones: [],
+    skipTactical: true
   });
 
-  if (!action) return;
-
-  if (action.kind === 'spawn') {
-    const spawnType = passives.b.has('royal_citadel') ? 'n' : 'p';
-    board[action.r][action.c] = { type: spawnType, color: 'b', bastion: false };
-    lastKingSpawnPlayerMove.b = playerMoves.b;
-    enPassantTarget = null;
-    log(`${blackPlayerName} spawned a ${PIECE_NAMES[spawnType]}!`);
-    updateUI();
-    scheduleBotTurn();
-    return;
+  if (fallbackAction && fallbackAction.kind === 'move') {
+    const piece = board[fallbackAction.fromR] && board[fallbackAction.fromR][fallbackAction.fromC];
+    if (piece && piece.color === 'b' && !piece.bastion) {
+      const legal = getStrictLegalMoves(board, fallbackAction.fromR, fallbackAction.fromC, piece);
+      const matched = legal.find(m => m.r === fallbackAction.move.r && m.c === fallbackAction.move.c) || legal[0];
+      if (matched) {
+        matched.promotion = fallbackAction.move.promotion || 'q';
+        clearBotTimers();
+        executeMove(fallbackAction.fromR, fallbackAction.fromC, matched);
+        return;
+      }
+    }
   }
 
-  if (action.kind === 'buy') {
-    const spots = getSafeBuyCandidatesForColor('b', action.type);
-    const chosenSpot = spots.find(s => s.r === action.r && s.c === action.c) || spots[0];
-    if (chosenSpot && coins.b >= action.cost) {
-      coins.b -= action.cost;
-      board[chosenSpot.r][chosenSpot.c] = { type: action.type, color: 'b', bastion: false };
-      enPassantTarget = null;
-      log(`${blackPlayerName} bought a ${PIECE_NAMES[action.type]} for ${action.cost} coins.`);
-      updateUI();
-      scheduleBotTurn();
+  // Absolute brute-force legal move scan so the bot can never freeze
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const piece = board[r][c];
+      if (!piece || piece.color !== 'b' || piece.bastion) continue;
+      const legal = getStrictLegalMoves(board, r, c, piece);
+      if (legal.length > 0) {
+        const chosen = { ...legal[0], promotion: 'q' };
+        clearBotTimers();
+        executeMove(r, c, chosen);
+        return;
+      }
+    }
+  }
+
+  // If zero legal moves exist, evaluate checkmate/stalemate immediately
+  clearBotTimers();
+  evaluateBoardEndState('b');
+  updateUI();
+}
+
+function runBotTurnNow() {
+  if (gameOver || matchMode !== 'ai' || turn !== 'b' || pendingAbilityPlayer || pendingPromotion) return;
+
+  try {
+    // If bot saved Citadel Bastion Queen and has a normal Queen on the board, convert it automatically
+    if (savedAbilities.b.has('bastion_queen') && hasNormalQueenOnBoard(board, 'b')) {
+      const qPos = findFirstNormalQueen(board, 'b');
+      if (qPos) {
+        board[qPos.r][qPos.c] = { type: 'q', color: 'b', bastion: true };
+        savedAbilities.b.delete('bastion_queen');
+        passives.b.add('bastion_queen');
+        log(`🏰 ${blackPlayerName} activated saved Citadel Bastion Queen on their Queen!`);
+        updateUI();
+      }
+    }
+
+    const bot = activeBot();
+    const spawnZones = botDidTacticalActionThisTurn ? [] : getSafeSpawnCandidatesForColor('b');
+    const buyZones = botDidTacticalActionThisTurn ? [] : getSafeBuyCandidatesForColor('b', 'n');
+
+    const ctx = {
+      board: cloneBoard(board),
+      color: 'b',
+      coins: { ...coins },
+      passives: { w: new Set(passives.w), b: new Set(passives.b) },
+      enPassantTarget: enPassantTarget ? { ...enPassantTarget } : null,
+      castlingRights: {
+        w: { ...castlingRights.w },
+        b: { ...castlingRights.b }
+      },
+      spawnZones,
+      buyZones,
+      skipTactical: botDidTacticalActionThisTurn
+    };
+
+    let action = null;
+    try {
+      action = bot.chooseTurnAction(ctx);
+    } catch (botErr) {
+      console.warn('chessbot.html error caught, switching to fallback bot:', botErr);
+      action = FALLBACK_BOT.chooseTurnAction(ctx);
+    }
+
+    if (!action) {
+      executeEmergencyBotFallbackMove();
       return;
     }
-  }
 
-  if (action.kind === 'move') {
-    const piece = board[action.fromR] && board[action.fromR][action.fromC];
-    if (!piece || piece.color !== 'b' || piece.bastion) return;
-    const legal = getStrictLegalMoves(board, action.fromR, action.fromC, piece);
-    const matched = legal.find(m => m.r === action.move.r && m.c === action.move.c);
-    if (!matched) return;
-    if (action.move.promotion) {
-      matched.promotion = action.move.promotion;
+    if (action.kind === 'spawn' && !botDidTacticalActionThisTurn) {
+      const validSpawn = spawnZones.find(s => s.r === action.r && s.c === action.c);
+      if (validSpawn && !board[validSpawn.r][validSpawn.c]) {
+        const spawnType = passives.b.has('royal_citadel') ? 'n' : 'p';
+        board[validSpawn.r][validSpawn.c] = { type: spawnType, color: 'b', bastion: false };
+        lastKingSpawnPlayerMove.b = playerMoves.b;
+        enPassantTarget = null;
+        botDidTacticalActionThisTurn = true;
+        log(`${blackPlayerName} spawned a ${PIECE_NAMES[spawnType]}!`);
+        updateUI();
+        scheduleBotTurn(true);
+        return;
+      }
     }
-    executeMove(action.fromR, action.fromC, matched);
+
+    if (action.kind === 'buy' && !botDidTacticalActionThisTurn) {
+      const spots = getSafeBuyCandidatesForColor('b', action.type);
+      const chosenSpot = spots.find(s => s.r === action.r && s.c === action.c) || spots[0];
+      if (chosenSpot && coins.b >= action.cost && !board[chosenSpot.r][chosenSpot.c]) {
+        coins.b -= action.cost;
+        board[chosenSpot.r][chosenSpot.c] = { type: action.type, color: 'b', bastion: false };
+        enPassantTarget = null;
+        botDidTacticalActionThisTurn = true;
+        log(`${blackPlayerName} bought a ${PIECE_NAMES[action.type]} for ${action.cost} coins.`);
+        updateUI();
+        scheduleBotTurn(true);
+        return;
+      }
+    }
+
+    if (action.kind === 'move' && action.move) {
+      const piece = board[action.fromR] && board[action.fromR][action.fromC];
+      if (piece && piece.color === 'b' && !piece.bastion) {
+        const legal = getStrictLegalMoves(board, action.fromR, action.fromC, piece);
+        const matched = legal.find(m => m.r === action.move.r && m.c === action.move.c);
+        if (matched) {
+          if (action.move.promotion) {
+            matched.promotion = action.move.promotion;
+          }
+          clearBotTimers();
+          executeMove(action.fromR, action.fromC, matched);
+          return;
+        }
+      }
+    }
+
+    // If external bot returned an illegal/stale move (e.g. against a Bastion Queen), fall back immediately
+    executeEmergencyBotFallbackMove();
+  } catch (fatalErr) {
+    console.error('Bot turn recovered from error:', fatalErr);
+    executeEmergencyBotFallbackMove();
   }
 }
 
@@ -1619,7 +1731,7 @@ function handleGuestPlay(e) {
 }
 
 function enterLobby(userObj) {
-  if (botTurnTimer) clearTimeout(botTurnTimer);
+  clearBotTimers();
   cleanupOnlineConnections();
   currentSessionUser = userObj;
   sessionStorage.setItem(SESSION_USER_KEY, JSON.stringify(userObj));
@@ -1686,7 +1798,7 @@ function returnToLobby() {
 }
 
 function logoutToStartScreen() {
-  if (botTurnTimer) clearTimeout(botTurnTimer);
+  clearBotTimers();
   cleanupOnlineConnections();
   if (currentSessionUser && currentSessionUser.isGuest) {
     releaseGuestName(currentSessionUser.username);
@@ -1910,7 +2022,8 @@ function countNormalQueensOnBoard(b, color) {
 }
 
 function initGame() {
-  if (botTurnTimer) clearTimeout(botTurnTimer);
+  clearBotTimers();
+  botDidTacticalActionThisTurn = false;
   document.getElementById('gameOverModal').classList.remove('active');
   document.getElementById('cardModal').classList.remove('active');
   document.getElementById('promoteModal').classList.remove('active');
@@ -3175,7 +3288,7 @@ function finalizeMove(moverColor, isCapture, isPawnMove, moveSummary = '') {
     updateUI();
     broadcastCurrentGameState(moveSummary);
     if (matchMode === 'ai' && turn === 'b' && !gameOver) {
-      scheduleBotTurn();
+      scheduleBotTurn(false);
     }
   }
 }
@@ -3192,7 +3305,7 @@ function applyChosenAbilityForPlayer(player, card, priorLog = '') {
     updateUI();
     broadcastCurrentGameState(priorLog ? `${priorLog} | ${abLog}` : abLog);
     if (matchMode === 'ai' && turn === 'b' && !gameOver) {
-      scheduleBotTurn();
+      scheduleBotTurn(false);
     }
     return;
   }
@@ -3211,7 +3324,7 @@ function applyChosenAbilityForPlayer(player, card, priorLog = '') {
   updateUI();
   broadcastCurrentGameState(priorLog ? `${priorLog} | ${abLog}` : abLog);
   if (matchMode === 'ai' && turn === 'b' && !gameOver) {
-    scheduleBotTurn();
+    scheduleBotTurn(false);
   }
 }
 
@@ -3237,7 +3350,13 @@ function openAbilityModalForPlayer(player, priorLog = '') {
   const choices = [...pool].sort(() => 0.5 - Math.random()).slice(0, 3);
 
   if (matchMode === 'ai' && player === 'b') {
-    const picked = activeBot().chooseAbilityCard(choices) || choices[0];
+    let picked = null;
+    try {
+      picked = activeBot().chooseAbilityCard(choices);
+    } catch {
+      picked = FALLBACK_BOT.chooseAbilityCard(choices);
+    }
+    picked = picked || choices[0];
     applyChosenAbilityForPlayer('b', picked, priorLog);
     return;
   }
@@ -3273,7 +3392,7 @@ function inBounds(r, c) {
 }
 
 function endGame(title, subtitle) {
-  if (botTurnTimer) clearTimeout(botTurnTimer);
+  clearBotTimers();
   gameOver = true;
   document.getElementById('winnerTitle').textContent = title;
   document.getElementById('winnerSubtitle').textContent = subtitle;
