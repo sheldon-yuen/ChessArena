@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chess Arena</title>
+<style>
+  :root {
+    --bg: #12141d;
+    --panel: #1e2130;
+    --accent: #f59e0b;
+    --accent-hover: #d97706;
+    --light-sq: #e2e8f0;
+    --dark-sq: #64748b;
+    --highlight: rgba(245, 158, 11, 0.55);
+    --valid: rgba(34, 197, 94, 0.55);
+    --spawn: rgba(59, 130, 246, 0.65);
+    --text: #f8fafc;
+    --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    padding: 16px;
+  }
+  header {
+    text-align: center;
+    margin-bottom: 16px;
+  }
+  header h1 {
+    font-size: 2rem;
+    letter-spacing: 2px;
+    color: var(--accent);
+    text-transform: uppercase;
+  }
+  .game-container {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 24px;
+    justify-content: center;
+    align-items: flex-start;
+    max-width: 1100px;
+    width: 100%;
+  }
+  .board-wrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .board {
+    display: grid;
+    grid-template-columns: repeat(8, 64px);
+    grid-template-rows: repeat(8, 64px);
+    border: 4px solid var(--panel);
+    border-radius: 6px;
+    overflow: hidden;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+  }
+  @media (max-width: 600px) {
+    .board {
+      grid-template-columns: repeat(8, 42px);
+      grid-template-rows: repeat(8, 42px);
+    }
+    .square { font-size: 28px !important; }
+  }
+  .square {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-size: 42px;
+    cursor: pointer;
+    user-select: none;
+    position: relative;
+    transition: background 0.15s;
+  }
+  .light { background: var(--light-sq); color: #0f172a; }
+  .dark { background: var(--dark-sq); color: #0f172a; }
+  .piece-w { color: #ffffff; text-shadow: 0 2px 4px rgba(0,0,0,0.85), 0 0 2px #000; }
+  .piece-b { color: #0f172a; text-shadow: 0 1px 2px rgba(255,255,255,0.4); }
+  .selected { background: var(--highlight) !important; }
+  .valid-move::after {
+    content: '';
+    width: 20px;
+    height: 20px;
+    background: var(--valid);
+    border-radius: 50%;
+    position: absolute;
+  }
+  .valid-capture { box-shadow: inset 0 0 0 4px #ef4444; }
+  .spawn-zone { background: var(--spawn) !important; }
+  .frozen-piece::before {
+    content: '❄️';
+    font-size: 16px;
+    position: absolute;
+    top: 2px;
+    right: 2px;
+  }
+  .shield-piece::before {
+    content: '🛡️';
+    font-size: 16px;
+    position: absolute;
+    top: 2px;
+    left: 2px;
+  }
+  .sidebar {
+    background: var(--panel);
+    padding: 20px;
+    border-radius: 10px;
+    width: 340px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+  }
+  .stats-box {
+    display: flex;
+    justify-content: space-between;
+    background: #151823;
+    padding: 12px;
+    border-radius: 8px;
+    border: 1px solid #2d3246;
+  }
+  .player-stat { text-align: center; }
+  .player-stat h3 { font-size: 0.9rem; color: var(--muted); }
+  .player-stat .coins { font-size: 1.4rem; font-weight: bold; color: var(--accent); }
+  .turn-banner {
+    text-align: center;
+    padding: 10px;
+    border-radius: 6px;
+    font-weight: bold;
+    font-size: 1.1rem;
+    background: #282c3f;
+  }
+  .turn-w { border-left: 5px solid #fff; }
+  .turn-b { border-left: 5px solid #ef4444; }
+  .section-title {
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  .shop-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  button {
+    background: #2b3044;
+    color: var(--text);
+    border: 1px solid #3f4663;
+    padding: 8px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: 600;
+    transition: all 0.15s;
+  }
+  button:hover:not(:disabled) {
+    background: var(--accent);
+    color: #000;
+    border-color: var(--accent);
+  }
+  button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+  .action-btn {
+    width: 100%;
+    padding: 10px;
+    background: #2563eb;
+    border-color: #3b82f6;
+  }
+  .action-btn:hover:not(:disabled) {
+    background: #1d4ed8;
+    color: #fff;
+  }
+  .log-box {
+    background: #12141d;
+    padding: 10px;
+    border-radius: 6px;
+    height: 110px;
+    overflow-y: auto;
+    font-size: 0.85rem;
+    color: var(--muted);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  /* Modals */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.82);
+    display: none;
+    justify-content: center;
+    align-items: center;
+    z-index: 100;
+    padding: 16px;
+  }
+  .modal-overlay.active { display: flex; }
+  .modal {
+    background: var(--panel);
+    padding: 24px;
+    border-radius: 12px;
+    max-width: 720px;
+    width: 100%;
+    text-align: center;
+    border: 2px solid var(--accent);
+  }
+  .modal h2 { color: var(--accent); margin-bottom: 8px; }
+  .modal p { color: var(--muted); margin-bottom: 20px; font-size: 0.95rem; }
+  .cards-container {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 14px;
+  }
+  .card {
+    background: #151823;
+    border: 2px solid #333952;
+    border-radius: 10px;
+    padding: 18px 14px;
+    cursor: pointer;
+    transition: transform 0.2s, border-color 0.2s;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .card:hover {
+    transform: translateY(-5px);
+    border-color: var(--accent);
+  }
+  .card-icon { font-size: 2.2rem; margin-bottom: 10px; }
+  .card-title { font-weight: bold; font-size: 1.05rem; margin-bottom: 6px; color: #fff; }
+  .card-desc { font-size: 0.85rem; color: var(--muted); line-height: 1.4; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>⚔️ Chess Arena ⚔️</h1>
+</header>
+
+<div class="game-container">
+  <div class="board-wrapper">
+    <div id="board" class="board"></div>
+  </div>
+
+  <div class="sidebar">
+    <div class="turn-banner turn-w" id="turnBanner">Round 1 • White's Turn</div>
+
+    <div class="stats-box">
+      <div class="player-stat">
+        <h3>⚪ White Coins</h3>
+        <div class="coins" id="coins-w">10</div>
+      </div>
+      <div class="player-stat">
+        <h3>⚫ Black Coins</h3>
+        <div class="coins" id="coins-b">10</div>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-title">King Ability (Once per Turn)</div>
+      <button class="action-btn" id="kingSpawnBtn" onclick="activateKingSpawn()">👑 King Spawn Pawn (Free)</button>
+    </div>
+
+    <div>
+      <div class="section-title">Piece Shop (Place on Home Ranks)</div>
+      <div class="shop-grid">
+        <button onclick="selectShopPiece('p', 1)">♟ Pawn (1)</button>
+        <button onclick="selectShopPiece('n', 3)">♞ Knight (3)</button>
+        <button onclick="selectShopPiece('b', 3)">♝ Bishop (3)</button>
+        <button onclick="selectShopPiece('r', 5)">♜ Rook (5)</button>
+        <button onclick="selectShopPiece('q', 9)">♛ Queen (9)</button>
+        <button onclick="cancelAction()" style="background:#7f1d1d;border-color:#991b1b;">✖ Cancel</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-title">Arena Log</div>
+      <div class="log-box" id="logBox"></div>
+    </div>
+
+    <button onclick="initGame()" style="background:#334155;">🔄 New Match</button>
+  </div>
+</div>
+
+<!-- Ability Card Modal -->
+<div class="modal-overlay" id="cardModal">
+  <div class="modal">
+    <h2 id="cardModalTitle">Round Complete! Choose an Ability</h2>
+    <p id="cardModalSubtitle">Select 1 of 3 random arena cards to boost your army.</p>
+    <div class="cards-container" id="cardsContainer"></div>
+  </div>
+</div>
+
+<!-- Game Over Modal -->
+<div class="modal-overlay" id="gameOverModal">
+  <div class="modal">
+    <h2 id="winnerTitle">Victory!</h2>
+    <p id="winnerSubtitle">The enemy King has fallen.</p>
+    <button onclick="initGame()" style="padding:12px 24px;font-size:1rem;background:var(--accent);color:#000;">Play Again</button>
+  </div>
+</div>
+
+<script>
+const PIECE_SYMBOLS = {
+  w: { k: '♔', q: '♕', r: '♖', b: '♗', n: '♘', p: '♙' },
+  b: { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' }
+};
+
+const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 10 };
+
+const ABILITY_POOL = [
+  { id: 'gold_rush', icon: '💰', title: 'Gold Rush', desc: 'Immediately gain +5 Coins.' },
+  { id: 'royal_guard', icon: '🛡️', title: 'Royal Guard', desc: 'Spawn 2 Pawns adjacent to your King.' },
+  { id: 'divine_shield', icon: '✨', title: 'Aegis Shield', desc: 'Grant a protective shield to a random friendly piece (survives 1 capture).' },
+  { id: 'frost_nova', icon: '❄️', title: 'Frost Nova', desc: 'Freeze a random enemy piece (cannot move next turn).' },
+  { id: 'promotion', icon: '⚡', title: 'Field Promotion', desc: 'Upgrade one of your Pawns into a Knight or Bishop.' },
+  { id: 'tax_collect', icon: '🏦', title: 'War Tax', desc: 'Gain +1 Coin for every piece you currently have on the board.' },
+  { id: 'assassinate', icon: '🗡️', title: 'Bounty Hunter', desc: 'Destroy a random enemy Pawn and claim double its bounty (+2 Coins).' },
+  { id: 'knight_reinforce', icon: '🐎', title: 'Cavalry Charge', desc: 'Spawn a free Knight on an empty square in your back two ranks.' }
+];
+
+let board = [];
+let turn = 'w';
+let round = 1;
+let movesInRound = 0;
+let coins = { w: 10, b: 10 };
+let selectedSquare = null;
+let validMoves = [];
+let mode = 'move'; // 'move', 'buy', 'king_spawn'
+let pendingBuy = null;
+let kingSpawnUsed = { w: false, b: false };
+let cardQueue = [];
+
+function log(msg) {
+  const box = document.getElementById('logBox');
+  const entry = document.createElement('div');
+  entry.textContent = `• ${msg}`;
+  box.prepend(entry);
+}
+
+function initGame() {
+  document.getElementById('gameOverModal').classList.remove('active');
+  document.getElementById('cardModal').classList.remove('active');
+  
+  board = Array(8).fill(null).map(() => Array(8).fill(null));
+  const backRank = ['r', 'n', 'b', 'q', 'k', 'b', 'n', 'r'];
+  
+  for (let c = 0; c < 8; c++) {
+    board[0][c] = { type: backRank[c], color: 'b', frozen: false, shield: false };
+    board[1][c] = { type: 'p', color: 'b', frozen: false, shield: false };
+    board[6][c] = { type: 'p', color: 'w', frozen: false, shield: false };
+    board[7][c] = { type: backRank[c], color: 'w', frozen: false, shield: false };
+  }
+
+  turn = 'w';
+  round = 1;
+  movesInRound = 0;
+  coins = { w: 10, b: 10 };
+  selectedSquare = null;
+  validMoves = [];
+  mode = 'move';
+  pendingBuy = null;
+  kingSpawnUsed = { w: false, b: false };
+  cardQueue = [];
+
+  document.getElementById('logBox').innerHTML = '';
+  log('Match started! Both players begin with 10 coins.');
+  updateUI();
+}
+
+function updateUI() {
+  document.getElementById('coins-w').textContent = coins.w;
+  document.getElementById('coins-b').textContent = coins.b;
+  
+  const banner = document.getElementById('turnBanner');
+  banner.textContent = `Round ${round} • ${turn === 'w' ? "White's" : "Black's"} Turn`;
+  banner.className = `turn-banner turn-${turn}`;
+
+  document.getElementById('kingSpawnBtn').disabled = kingSpawnUsed[turn];
+  renderBoard();
+}
+
+function renderBoard() {
+  const boardEl = document.getElementById('board');
+  boardEl.innerHTML = '';
+
+  const spawnSquares = getSpawnSquares();
+
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const sq = document.createElement('div');
+      const isLight = (r + c) % 2 === 0;
+      sq.className = `square ${isLight ? 'light' : 'dark'}`;
+
+      if (selectedSquare && selectedSquare.r === r && selectedSquare.c === c) {
+        sq.classList.add('selected');
+      }
+
+      const moveMatch = validMoves.find(m => m.r === r && m.c === c);
+      if (moveMatch) {
+        if (board[r][c]) sq.classList.add('valid-capture');
+        else sq.classList.add('valid-move');
+      }
+
+      if (spawnSquares.some(s => s.r === r && s.c === c)) {
+        sq.classList.add('spawn-zone');
+      }
+
+      const piece = board[r][c];
+      if (piece) {
+        const span = document.createElement('span');
+        span.textContent = PIECE_SYMBOLS[piece.color][piece.type];
+        span.className = `piece-${piece.color}`;
+        sq.appendChild(span);
+        if (piece.frozen) sq.classList.add('frozen-piece');
+        if (piece.shield) sq.classList.add('shield-piece');
+      }
+
+      sq.onclick = () => handleSquareClick(r, c);
+      boardEl.appendChild(sq);
+    }
+  }
+}
+
+function getSpawnSquares() {
+  const squares = [];
+  if (mode === 'king_spawn') {
+    const kingPos = findKing(turn);
+    if (!kingPos) return squares;
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        const nr = kingPos.r + dr;
+        const nc = kingPos.c + dc;
+        if (inBounds(nr, nc) && !board[nr][nc]) {
+          squares.push({ r: nr, c: nc });
+        }
+      }
+    }
+  } else if (mode === 'buy' && pendingBuy) {
+    const allowedRows = turn === 'w' ? [6, 7] : [0, 1];
+    for (const r of allowedRows) {
+      for (let c = 0; c < 8; c++) {
+        if (!board[r][c]) squares.push({ r, c });
+      }
+    }
+  }
+  return squares;
+}
+
+function activateKingSpawn() {
+  if (kingSpawnUsed[turn]) return;
+  mode = 'king_spawn';
+  selectedSquare = null;
+  validMoves = [];
+  const zones = getSpawnSquares();
+  if (zones.length === 0) {
+    log('No empty squares around your King to spawn a Pawn!');
+    mode = 'move';
+  } else {
+    log('Select a highlighted blue square next to your King to spawn a Pawn.');
+  }
+  renderBoard();
+}
+
+function selectShopPiece(type, cost) {
+  if (coins[turn] < cost) {
+    log(`Not enough coins! Need ${cost}, have ${coins[turn]}.`);
+    return;
+  }
+  mode = 'buy';
+  pendingBuy = { type, cost };
+  selectedSquare = null;
+  validMoves = [];
+  const zones = getSpawnSquares();
+  if (zones.length === 0) {
+    log('No empty squares in your home ranks to place a piece!');
+    cancelAction();
+    return;
+  }
+  log(`Select a blue square in your home ranks to place your ${type.toUpperCase()} (${cost} coins).`);
+  renderBoard();
+}
+
+function cancelAction() {
+  mode = 'move';
+  pendingBuy = null;
+  selectedSquare = null;
+  validMoves = [];
+  renderBoard();
+}
+
+function handleSquareClick(r, c) {
+  // Handle King Pawn Spawn
+  if (mode === 'king_spawn') {
+    const zones = getSpawnSquares();
+    if (zones.some(s => s.r === r && s.c === c)) {
+      board[r][c] = { type: 'p', color: turn, frozen: false, shield: false };
+      kingSpawnUsed[turn] = true;
+      mode = 'move';
+      log(`${turn === 'w' ? 'White' : 'Black'} King spawned a Pawn!`);
+      updateUI();
+    } else {
+      cancelAction();
+    }
+    return;
+  }
+
+  // Handle Shop Purchase Placement
+  if (mode === 'buy' && pendingBuy) {
+    const zones = getSpawnSquares();
+    if (zones.some(s => s.r === r && s.c === c)) {
+      coins[turn] -= pendingBuy.cost;
+      board[r][c] = { type: pendingBuy.type, color: turn, frozen: false, shield: false };
+      log(`${turn === 'w' ? 'White' : 'Black'} bought a ${pendingBuy.type.toUpperCase()} for ${pendingBuy.cost} coins.`);
+      mode = 'move';
+      pendingBuy = null;
+      updateUI();
+    } else {
+      cancelAction();
+    }
+    return;
+  }
+
+  // Normal Move Selection & Execution
+  const moveTarget = validMoves.find(m => m.r === r && m.c === c);
+  if (selectedSquare && moveTarget) {
+    executeMove(selectedSquare.r, selectedSquare.c, r, c);
+    return;
+  }
+
+  const clickedPiece = board[r][c];
+  if (clickedPiece && clickedPiece.color === turn) {
+    if (clickedPiece.frozen) {
+      log('That piece is frozen for this turn!');
+      return;
+    }
+    selectedSquare = { r, c };
+    validMoves = getPseudoLegalMoves(r, c, clickedPiece);
+    renderBoard();
+  } else {
+    selectedSquare = null;
+    validMoves = [];
+    renderBoard();
+  }
+}
+
+function executeMove(fromR, fromC, toR, toC) {
+  const attacker = board[fromR][fromC];
+  const defender = board[toR][toC];
+
+  if (defender) {
+    if (defender.shield) {
+      defender.shield = false;
+      log(`${defender.color === 'w' ? 'White' : 'Black'}'s ${defender.type.toUpperCase()} blocked the capture with Aegis Shield!`);
+      finishTurn();
+      return;
+    }
+
+    const reward = PIECE_VALUES[defender.type] * 2;
+    coins[turn] += reward;
+    log(`${turn === 'w' ? 'White' : 'Black'} captured ${defender.type.toUpperCase()} and earned +${reward} coins!`);
+
+    if (defender.type === 'k') {
+      board[toR][toC] = attacker;
+      board[fromR][fromC] = null;
+      renderBoard();
+      endGame(turn);
+      return;
+    }
+  }
+
+  board[toR][toC] = attacker;
+  board[fromR][fromC] = null;
+
+  // Auto-promote pawns reaching the back rank
+  if (attacker.type === 'p' && (toR === 0 || toR === 7)) {
+    attacker.type = 'q';
+    log(`${turn === 'w' ? 'White' : 'Black'} Pawn promoted to a Queen!`);
+  }
+
+  finishTurn();
+}
+
+function finishTurn() {
+  // Thaw frozen pieces belonging to the player who just finished their turn
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      if (board[r][c] && board[r][c].color === turn && board[r][c].frozen) {
+        board[r][c].frozen = false;
+      }
+    }
+  }
+
+  selectedSquare = null;
+  validMoves = [];
+  movesInRound++;
+
+  if (movesInRound >= 2) {
+    // End of full round (both players moved once)
+    movesInRound = 0;
+    round++;
+    kingSpawnUsed = { w: false, b: false };
+    turn = 'w';
+    updateUI();
+    triggerRoundCards();
+  } else {
+    turn = turn === 'w' ? 'b' : 'w';
+    updateUI();
+  }
+}
+
+function triggerRoundCards() {
+  cardQueue = ['w', 'b'];
+  showNextCardSelection();
+}
+
+function showNextCardSelection() {
+  if (cardQueue.length === 0) {
+    document.getElementById('cardModal').classList.remove('active');
+    updateUI();
+    return;
+  }
+
+  const player = cardQueue[0];
+  const modal = document.getElementById('cardModal');
+  const container = document.getElementById('cardsContainer');
+  document.getElementById('cardModalTitle').textContent = `${player === 'w' ? '⚪ White' : '⚫ Black'} — Choose an Ability Card`;
+  document.getElementById('cardModalSubtitle').textContent = `Round ${round - 1} Complete! Pick 1 of 3 random powers:`;
+
+  container.innerHTML = '';
+  const choices = [...ABILITY_POOL].sort(() => 0.5 - Math.random()).slice(0, 3);
+
+  choices.forEach(card => {
+    const el = document.createElement('div');
+    el.className = 'card';
+    el.innerHTML = `
+      <div>
+        <div class="card-icon">${card.icon}</div>
+        <div class="card-title">${card.title}</div>
+        <div class="card-desc">${card.desc}</div>
+      </div>
+    `;
+    el.onclick = () => {
+      applyAbility(player, card);
+      cardQueue.shift();
+      showNextCardSelection();
+    };
+    container.appendChild(el);
+  });
+
+  modal.classList.add('active');
+}
+
+function applyAbility(player, card) {
+  const enemy = player === 'w' ? 'b' : 'w';
+  const pName = player === 'w' ? 'White' : 'Black';
+
+  switch (card.id) {
+    case 'gold_rush':
+      coins[player] += 5;
+      log(`${pName} used Gold Rush (+5 coins).`);
+      break;
+
+    case 'royal_guard': {
+      const kPos = findKing(player);
+      let spawned = 0;
+      if (kPos) {
+        for (let dr = -1; dr <= 1 && spawned < 2; dr++) {
+          for (let dc = -1; dc <= 1 && spawned < 2; dc++) {
+            const nr = kPos.r + dr, nc = kPos.c + dc;
+            if (inBounds(nr, nc) && !board[nr][nc]) {
+              board[nr][nc] = { type: 'p', color: player, frozen: false, shield: false };
+              spawned++;
+            }
+          }
+        }
+      }
+      log(`${pName} used Royal Guard (spawned ${spawned} Pawns).`);
+      break;
+    }
+
+    case 'divine_shield': {
+      const allies = getPiecesByColor(player).filter(p => p.piece.type !== 'k' && !p.piece.shield);
+      if (allies.length > 0) {
+        const pick = allies[Math.floor(Math.random() * allies.length)];
+        pick.piece.shield = true;
+        log(`${pName} shielded a ${pick.piece.type.toUpperCase()}!`);
+      } else {
+        coins[player] += 3;
+        log(`${pName} had no shield targets, gained +3 coins instead.`);
+      }
+      break;
+    }
+
+    case 'frost_nova': {
+      const enemies = getPiecesByColor(enemy).filter(p => p.piece.type !== 'k');
+      if (enemies.length > 0) {
+        const pick = enemies[Math.floor(Math.random() * enemies.length)];
+        pick.piece.frozen = true;
+        log(`${pName} froze an enemy ${pick.piece.type.toUpperCase()}!`);
+      }
+      break;
+    }
+
+    case 'promotion': {
+      const pawns = getPiecesByColor(player).filter(p => p.piece.type === 'p');
+      if (pawns.length > 0) {
+        const pick = pawns[Math.floor(Math.random() * pawns.length)];
+        pick.piece.type = Math.random() < 0.5 ? 'n' : 'b';
+        log(`${pName} promoted a Pawn to a ${pick.piece.type.toUpperCase()}!`);
+      } else {
+        coins[player] += 3;
+        log(`${pName} had no Pawns to promote, gained +3 coins.`);
+      }
+      break;
+    }
+
+    case 'tax_collect': {
+      const count = getPiecesByColor(player).length;
+      coins[player] += count;
+      log(`${pName} collected War Tax (+${count} coins).`);
+      break;
+    }
+
+    case 'assassinate': {
+      const enemyPawns = getPiecesByColor(enemy).filter(p => p.piece.type === 'p');
+      if (enemyPawns.length > 0) {
+        const pick = enemyPawns[Math.floor(Math.random() * enemyPawns.length)];
+        board[pick.r][pick.c] = null;
+        coins[player] += 2;
+        log(`${pName} assassinated an enemy Pawn (+2 coins)!`);
+      } else {
+        coins[player] += 2;
+        log(`${pName} found no enemy Pawns, gained +2 coins.`);
+      }
+      break;
+    }
+
+    case 'knight_reinforce': {
+      const rows = player === 'w' ? [6, 7] : [0, 1];
+      const empty = [];
+      for (const r of rows) {
+        for (let c = 0; c < 8; c++) {
+          if (!board[r][c]) empty.push({ r, c });
+        }
+      }
+      if (empty.length > 0) {
+        const sq = empty[Math.floor(Math.random() * empty.length)];
+        board[sq.r][sq.c] = { type: 'n', color: player, frozen: false, shield: false };
+        log(`${pName} deployed a free Knight via Cavalry Charge!`);
+      } else {
+        coins[player] += 3;
+        log(`${pName} back ranks full, gained +3 coins instead.`);
+      }
+      break;
+    }
+  }
+}
+
+function getPseudoLegalMoves(r, c, piece) {
+  const moves = [];
+  const color = piece.color;
+  const dir = color === 'w' ? -1 : 1;
+
+  const addIfValid = (nr, nc) => {
+    if (!inBounds(nr, nc)) return false;
+    const target = board[nr][nc];
+    if (!target) {
+      moves.push({ r: nr, c: nc });
+      return true;
+    }
+    if (target.color !== color) {
+      moves.push({ r: nr, c: nc });
+    }
+    return false;
+  };
+
+  if (piece.type === 'p') {
+    if (inBounds(r + dir, c) && !board[r + dir][c]) {
+      moves.push({ r: r + dir, c });
+      const startRow = color === 'w' ? 6 : 1;
+      if (r === startRow && !board[r + 2 * dir][c]) {
+        moves.push({ r: r + 2 * dir, c });
+      }
+    }
+    for (const dc of [-1, 1]) {
+      const nr = r + dir, nc = c + dc;
+      if (inBounds(nr, nc) && board[nr][nc] && board[nr][nc].color !== color) {
+        moves.push({ r: nr, c: nc });
+      }
+    }
+  }
+
+  if (piece.type === 'n') {
+    const jumps = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+    jumps.forEach(([dr, dc]) => addIfValid(r + dr, c + dc));
+  }
+
+  if (piece.type === 'k') {
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (dr !== 0 || dc !== 0) addIfValid(r + dr, c + dc);
+      }
+    }
+  }
+
+  const slideDirs = [];
+  if (piece.type === 'r' || piece.type === 'q') slideDirs.push([-1,0],[1,0],[0,-1],[0,1]);
+  if (piece.type === 'b' || piece.type === 'q') slideDirs.push([-1,-1],[-1,1],[1,-1],[1,1]);
+
+  slideDirs.forEach(([dr, dc]) => {
+    let nr = r + dr, nc = c + dc;
+    while (addIfValid(nr, nc)) {
+      nr += dr;
+      nc += dc;
+    }
+  });
+
+  return moves;
+}
+
+function findKing(color) {
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      if (board[r][c] && board[r][c].color === color && board[r][c].type === 'k') {
+        return { r, c };
+      }
+    }
+  }
+  return null;
+}
+
+function getPiecesByColor(color) {
+  const list = [];
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      if (board[r][c] && board[r][c].color === color) {
+        list.push({ r, c, piece: board[r][c] });
+      }
+    }
+  }
+  return list;
+}
+
+function inBounds(r, c) {
+  return r >= 0 && r < 8 && c >= 0 && c < 8;
+}
+
+function endGame(winnerColor) {
+  document.getElementById('winnerTitle').textContent = `${winnerColor === 'w' ? '⚪ White' : '⚫ Black'} Wins!`;
+  document.getElementById('winnerSubtitle').textContent = `Victory achieved in Round ${round}!`;
+  document.getElementById('gameOverModal').classList.add('active');
+}
+
+initGame();
+</script>
+</body>
+</html>
