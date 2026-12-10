@@ -17,6 +17,7 @@
     --valid: rgba(16, 185, 129, 0.65);
     --spawn: rgba(59, 130, 246, 0.65);
     --merge-select: rgba(168, 85, 247, 0.75);
+    --check-sq: rgba(239, 68, 68, 0.85);
     --text: #f8fafc;
     --muted: #94a3b8;
   }
@@ -50,7 +51,7 @@
     gap: 24px;
     justify-content: center;
     align-items: flex-start;
-    max-width: 1200px;
+    max-width: 1240px;
     width: 100%;
   }
   .board-wrapper {
@@ -106,6 +107,11 @@
 
   .selected { background: var(--highlight) !important; box-shadow: inset 0 0 12px #f59e0b; }
   .merge-selected { background: var(--merge-select) !important; box-shadow: inset 0 0 14px #c084fc; }
+  .in-check { background: var(--check-sq) !important; box-shadow: inset 0 0 18px #7f1d1d; animation: pulseCheck 1.2s infinite; }
+  @keyframes pulseCheck {
+    0%, 100% { filter: brightness(1); }
+    50% { filter: brightness(1.25); }
+  }
   .valid-move::after {
     content: '';
     width: 20px;
@@ -153,10 +159,10 @@
     padding: 20px;
     border-radius: 14px;
     border: 1px solid var(--panel-border);
-    width: 370px;
+    width: 390px;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 13px;
     box-shadow: 0 15px 35px rgba(0,0,0,0.5);
   }
   .turn-banner {
@@ -170,6 +176,18 @@
   }
   .turn-w { border-left: 5px solid #ffffff; box-shadow: -4px 0 12px rgba(255,255,255,0.15); }
   .turn-b { border-left: 5px solid #ef4444; box-shadow: -4px 0 12px rgba(239,68,68,0.2); }
+  .check-alert {
+    color: #fca5a5;
+    background: #7f1d1d;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 0.82rem;
+    margin-top: 6px;
+    display: none;
+    font-weight: 800;
+    letter-spacing: 1px;
+  }
+  .check-alert.active { display: block; }
 
   .progress-bar-bg {
     width: 100%;
@@ -220,6 +238,11 @@
     margin-bottom: 6px;
     font-weight: 700;
   }
+  .cmd-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
   .shop-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -229,11 +252,11 @@
     background: #1e2638;
     color: var(--text);
     border: 1px solid #334155;
-    padding: 9px 10px;
+    padding: 8px 8px;
     border-radius: 8px;
     cursor: pointer;
     font-weight: 600;
-    font-size: 0.85rem;
+    font-size: 0.82rem;
     transition: all 0.15s;
   }
   button:hover:not(:disabled) {
@@ -247,7 +270,6 @@
     cursor: not-allowed;
   }
   .btn-king {
-    width: 100%;
     background: linear-gradient(135deg, #2563eb, #1d4ed8);
     border-color: #3b82f6;
   }
@@ -256,7 +278,6 @@
     color: #fff;
   }
   .btn-merge {
-    width: 100%;
     background: linear-gradient(135deg, #7e22ce, #6b21a8);
     border-color: #9333ea;
   }
@@ -264,23 +285,32 @@
     background: linear-gradient(135deg, #9333ea, #7e22ce);
     color: #fff;
   }
-  .merge-panel {
+  .btn-split {
+    background: linear-gradient(135deg, #0d9488, #0f766e);
+    border-color: #14b8a6;
+  }
+  .btn-split:hover:not(:disabled) {
+    background: linear-gradient(135deg, #14b8a6, #0d9488);
+    color: #fff;
+  }
+
+  .sub-panel {
     background: #0f131c;
-    border: 1px solid #6b21a8;
+    border: 1px solid #334155;
     padding: 10px;
     border-radius: 8px;
     display: none;
     flex-direction: column;
     gap: 8px;
   }
-  .merge-panel.active { display: flex; }
+  .sub-panel.active { display: flex; }
 
   .log-box {
     background: #0b0e14;
     padding: 10px;
     border-radius: 8px;
     border: 1px solid #1e2638;
-    height: 115px;
+    height: 110px;
     overflow-y: auto;
     font-size: 0.82rem;
     color: var(--muted);
@@ -362,6 +392,7 @@
   <div class="sidebar">
     <div class="turn-banner turn-w" id="turnBanner">
       <div id="turnText">Round 1 • White's Turn</div>
+      <div class="check-alert" id="checkAlert">⚠️ CHECK! DEFEND YOUR KING!</div>
       <div class="progress-bar-bg">
         <div class="progress-bar-fill" id="abilityProgress" style="width: 0%;"></div>
       </div>
@@ -383,21 +414,29 @@
     </div>
 
     <div>
-      <div class="section-title">Tactical Commands (Once per Turn)</div>
-      <div style="display:flex;gap:8px;">
-        <button class="btn-king" id="kingSpawnBtn" onclick="activateKingSpawn()">👑 King Spawn (5×5)</button>
-        <button class="btn-merge" id="mergeBtn" onclick="activateMergeMode()">🔮 Merge Pieces</button>
+      <div class="section-title">Tactical Commands (Safe Placement Only)</div>
+      <div class="cmd-grid">
+        <button class="btn-king" id="kingSpawnBtn" onclick="activateKingSpawn()">👑 Spawn (5×5)</button>
+        <button class="btn-merge" id="mergeBtn" onclick="activateMergeMode()">🔮 Merge</button>
+        <button class="btn-split" id="splitBtn" onclick="activateSplitMode()">⚖️ Trade Down</button>
       </div>
     </div>
 
     <!-- Merge UI -->
-    <div class="merge-panel" id="mergePanel">
-      <div style="font-size:0.85rem;font-weight:bold;color:#e9d5ff;" id="mergeStatus">Select 2+ friendly pieces to fuse</div>
-      <div style="font-size:0.78rem;color:var(--muted);">Values: Pawn=1, Knight/Bishop=3, Rook=5, Queen=9</div>
+    <div class="sub-panel" id="mergePanel" style="border-color:#6b21a8;">
+      <div style="font-size:0.84rem;font-weight:bold;color:#e9d5ff;" id="mergeStatus">Select 2+ friendly pieces to fuse</div>
+      <div style="font-size:0.75rem;color:var(--muted);">Values: Pawn=1, Knight/Bishop=3, Rook=5, Queen=9</div>
       <div style="display:flex;gap:6px;">
         <button onclick="confirmMergeSelection()" id="confirmMergeBtn" style="flex:1;background:#9333ea;border-color:#a855f7;" disabled>Fuse Selected</button>
         <button onclick="cancelAction()" style="background:#7f1d1d;border-color:#991b1b;">Cancel</button>
       </div>
+    </div>
+
+    <!-- Trade Down / Split UI -->
+    <div class="sub-panel" id="splitPanel" style="border-color:#0f766e;">
+      <div style="font-size:0.84rem;font-weight:bold;color:#99f6e4;" id="splitStatus">Click a friendly Knight, Bishop, Rook, or Queen to trade down</div>
+      <div id="splitOptions" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+      <button onclick="cancelAction()" style="background:#7f1d1d;border-color:#991b1b;">Cancel</button>
     </div>
 
     <div>
@@ -434,7 +473,7 @@
 <div class="modal-overlay" id="gameOverModal">
   <div class="modal">
     <h2 id="winnerTitle">Victory!</h2>
-    <p id="winnerSubtitle">The enemy King has fallen.</p>
+    <p id="winnerSubtitle">Checkmate!</p>
     <button onclick="initGame()" style="padding:12px 28px;font-size:1rem;background:var(--accent);color:#000;font-weight:800;">Play Again</button>
   </div>
 </div>
@@ -499,19 +538,26 @@ let totalMoves = 0;
 let coins = { w: 10, b: 10 };
 let selectedSquare = null;
 let validMoves = [];
-let mode = 'move'; // 'move', 'buy', 'king_spawn', 'merge_select', 'merge_place', 'fortress_pick'
+let mode = 'move'; // 'move', 'buy', 'king_spawn', 'merge_select', 'merge_place', 'split_select', 'split_place', 'fortress_pick'
 let pendingBuy = null;
 let kingSpawnUsed = { w: false, b: false };
 let mergeSelection = []; // [{r, c, piece}]
 let pendingMergeResult = null;
+let splitSource = null; // {r, c, piece}
+let pendingSplitQueue = []; // e.g. ['p', 'p', 'p', ...]
 let passives = { w: new Set(), b: new Set() };
 let cardQueue = [];
+let gameOver = false;
 
 function log(msg) {
   const box = document.getElementById('logBox');
   const entry = document.createElement('div');
   entry.textContent = `• ${msg}`;
   box.prepend(entry);
+}
+
+function cloneBoard(b) {
+  return b.map(row => row.map(cell => cell ? { ...cell } : null));
 }
 
 function initGame() {
@@ -538,12 +584,16 @@ function initGame() {
   kingSpawnUsed = { w: false, b: false };
   mergeSelection = [];
   pendingMergeResult = null;
+  splitSource = null;
+  pendingSplitQueue = [];
   passives = { w: new Set(), b: new Set() };
   cardQueue = [];
+  gameOver = false;
 
   document.getElementById('mergePanel').classList.remove('active');
+  document.getElementById('splitPanel').classList.remove('active');
   document.getElementById('logBox').innerHTML = '';
-  log('Arena initialized! Both players start with 10 coins.');
+  log('Arena initialized! Standard Check, Checkmate & Stalemate rules active.');
   updateUI();
 }
 
@@ -559,13 +609,21 @@ function updateUI() {
   document.getElementById('turnText').textContent = `Round ${roundNum} (Move ${totalMoves + 1}) • ${turn === 'w' ? "White's" : "Black's"} Turn`;
   banner.className = `turn-banner turn-${turn}`;
 
+  const inCheck = isKingInCheck(board, turn);
+  const checkAlert = document.getElementById('checkAlert');
+  if (inCheck && !gameOver) {
+    checkAlert.classList.add('active');
+  } else {
+    checkAlert.classList.remove('active');
+  }
+
   document.getElementById('abilityProgress').style.width = `${pct}%`;
   document.getElementById('abilityCountdown').textContent = `${movesUntilDraft} move${movesUntilDraft === 1 ? '' : 's'} until Permanent Ability Draft`;
 
-  document.getElementById('kingSpawnBtn').disabled = kingSpawnUsed[turn];
+  document.getElementById('kingSpawnBtn').disabled = kingSpawnUsed[turn] || gameOver;
   document.getElementById('kingSpawnBtn').textContent = passives[turn].has('royal_citadel')
-    ? '👑 Spawn Knight (5×5)'
-    : '👑 Spawn Pawn (5×5)';
+    ? '👑 Spawn Knight'
+    : '👑 Spawn Pawn';
 
   renderPassiveTags('w');
   renderPassiveTags('b');
@@ -592,6 +650,8 @@ function renderBoard() {
   boardEl.innerHTML = '';
 
   const spawnSquares = getHighlightedZones();
+  const whiteInCheck = isKingInCheck(board, 'w');
+  const blackInCheck = isKingInCheck(board, 'b');
 
   for (let r = 0; r < 8; r++) {
     for (let c = 0; c < 8; c++) {
@@ -603,7 +663,8 @@ function renderBoard() {
         sq.classList.add('selected');
       }
 
-      if (mode === 'merge_select' && mergeSelection.some(m => m.r === r && m.c === c)) {
+      if ((mode === 'merge_select' && mergeSelection.some(m => m.r === r && m.c === c)) ||
+          (splitSource && splitSource.r === r && splitSource.c === c)) {
         sq.classList.add('merge-selected');
       }
 
@@ -624,6 +685,10 @@ function renderBoard() {
 
       const piece = board[r][c];
       if (piece) {
+        if (piece.type === 'k' && ((piece.color === 'w' && whiteInCheck) || (piece.color === 'b' && blackInCheck))) {
+          sq.classList.add('in-check');
+        }
+
         const span = document.createElement('span');
         span.textContent = PIECE_SYMBOLS[piece.color][piece.type];
         span.className = `piece-${piece.color}`;
@@ -647,18 +712,225 @@ function renderBoard() {
   }
 }
 
+// ============================================================================
+// CHESS LEGALITY, CHECK, CHECKMATE, STALEMATE & SAFE PLACEMENT ENGINE
+// ============================================================================
+
+function canCaptureTarget(attacker, defender) {
+  if (!defender || defender.color === attacker.color) return false;
+  if (defender.fortress) return false;
+  if (attacker.type === 'p' && defender.type === 'p' && passives[defender.color].has('vanguard_pawn')) {
+    return false;
+  }
+  return true;
+}
+
+function getPseudoMovesForBoard(b, r, c, piece) {
+  const moves = [];
+  const color = piece.color;
+  const dir = color === 'w' ? -1 : 1;
+
+  const isRangedRook = piece.type === 'r' && passives[color].has('rook_artillery');
+  const isRangedBishop = piece.type === 'b' && passives[color].has('sniper_bishop');
+
+  const addSlideDirection = (dr, dc, rangedCapture) => {
+    let nr = r + dr;
+    let nc = c + dc;
+    while (inBounds(nr, nc)) {
+      const target = b[nr][nc];
+      if (!target) {
+        moves.push({ r: nr, c: nc, ranged: false });
+      } else {
+        if (canCaptureTarget(piece, target)) {
+          moves.push({ r: nr, c: nc, ranged: rangedCapture });
+        }
+        break;
+      }
+      nr += dr;
+      nc += dc;
+    }
+  };
+
+  if (piece.type === 'p') {
+    if (inBounds(r + dir, c) && !b[r + dir][c]) {
+      moves.push({ r: r + dir, c, ranged: false });
+      const startRow = color === 'w' ? 6 : 1;
+      if (r === startRow && !b[r + 2 * dir][c]) {
+        moves.push({ r: r + 2 * dir, c, ranged: false });
+      }
+    }
+    for (const dc of [-1, 1]) {
+      const nr = r + dir, nc = c + dc;
+      if (inBounds(nr, nc) && canCaptureTarget(piece, b[nr][nc])) {
+        moves.push({ r: nr, c: nc, ranged: false });
+      }
+    }
+  }
+
+  if (piece.type === 'n') {
+    const jumps = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+    jumps.forEach(([dr, dc]) => {
+      const nr = r + dr, nc = c + dc;
+      if (!inBounds(nr, nc)) return;
+      const target = b[nr][nc];
+      if (!target || canCaptureTarget(piece, target)) {
+        moves.push({ r: nr, c: nc, ranged: false });
+      }
+    });
+  }
+
+  if (piece.type === 'k') {
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (dr === 0 && dc === 0) continue;
+        const nr = r + dr, nc = c + dc;
+        if (!inBounds(nr, nc)) continue;
+        const target = b[nr][nc];
+        if (!target || canCaptureTarget(piece, target)) {
+          moves.push({ r: nr, c: nc, ranged: false });
+        }
+      }
+    }
+  }
+
+  if (piece.type === 'r' || piece.type === 'q') {
+    const ortho = [[-1,0],[1,0],[0,-1],[0,1]];
+    ortho.forEach(([dr, dc]) => addSlideDirection(dr, dc, isRangedRook));
+  }
+
+  if (piece.type === 'b' || piece.type === 'q') {
+    const diag = [[-1,-1],[-1,1],[1,-1],[1,1]];
+    diag.forEach(([dr, dc]) => addSlideDirection(dr, dc, isRangedBishop));
+  }
+
+  return moves;
+}
+
+function findKingOnBoard(b, color) {
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      if (b[r][c] && b[r][c].color === color && b[r][c].type === 'k') {
+        return { r, c };
+      }
+    }
+  }
+  return null;
+}
+
+function isKingInCheck(b, color) {
+  const kPos = findKingOnBoard(b, color);
+  if (!kPos) return false;
+  const enemyColor = color === 'w' ? 'b' : 'w';
+
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const p = b[r][c];
+      if (p && p.color === enemyColor && !p.fortress) {
+        const moves = getPseudoMovesForBoard(b, r, c, p);
+        if (moves.some(m => m.r === kPos.r && m.c === kPos.c)) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+function getStrictLegalMoves(b, r, c, piece) {
+  if (!piece || piece.fortress) return [];
+  const pseudo = getPseudoMovesForBoard(b, r, c, piece);
+  return pseudo.filter(m => {
+    const sim = cloneBoard(b);
+    if (m.ranged) {
+      sim[m.r][m.c] = null;
+    } else {
+      sim[m.r][m.c] = sim[r][c];
+      sim[r][c] = null;
+      if (sim[m.r][m.c].type === 'p' && (m.r === 0 || m.r === 7)) {
+        sim[m.r][m.c].type = 'q';
+      }
+    }
+    return !isKingInCheck(sim, piece.color);
+  });
+}
+
+function hasAnyLegalMove(b, color) {
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const p = b[r][c];
+      if (p && p.color === color && !p.fortress) {
+        if (getStrictLegalMoves(b, r, c, p).length > 0) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Validates that placing/trading/spawning pieces on `simBoard` does NOT immediately cause:
+ * 1) Current player's King to be in Check
+ * 2) Opponent's King to be in Check
+ * 3) Opponent to be in Checkmate
+ * 4) Either side to be in Stalemate
+ */
+function isPlacementSafeFromCheckAndStalemate(simBoard, moverColor) {
+  const enemyColor = moverColor === 'w' ? 'b' : 'w';
+
+  // Must not leave mover in check or put enemy in check/checkmate
+  if (isKingInCheck(simBoard, moverColor)) return false;
+  if (isKingInCheck(simBoard, enemyColor)) return false;
+
+  // Must not cause stalemate (no legal moves while not in check) for either player
+  if (!hasAnyLegalMove(simBoard, enemyColor)) return false;
+  if (!hasAnyLegalMove(simBoard, moverColor)) return false;
+
+  return true;
+}
+
+function evaluateBoardEndState(nextPlayerColor) {
+  const inCheck = isKingInCheck(board, nextPlayerColor);
+  const canMove = hasAnyLegalMove(board, nextPlayerColor);
+
+  if (!canMove) {
+    if (inCheck) {
+      const winner = nextPlayerColor === 'w' ? 'Black' : 'White';
+      log(`👑 CHECKMATE! ${winner} wins the match!`);
+      endGame(`${winner} Wins by Checkmate!`, `Checkmate achieved on Move ${totalMoves}!`);
+    } else {
+      log(`🤝 STALEMATE! ${nextPlayerColor === 'w' ? 'White' : 'Black'} has no legal moves.`);
+      endGame(`Draw by Stalemate!`, `Neither player wins — ${nextPlayerColor === 'w' ? 'White' : 'Black'} is stalemated.`);
+    }
+    return true;
+  } else if (inCheck) {
+    log(`⚠️ CHECK on ${nextPlayerColor === 'w' ? 'White' : 'Black'}!`);
+  }
+  return false;
+}
+
+// ============================================================================
+// TACTICAL PLACEMENT ZONES (ALL FILTERED BY SAFE PLACEMENT RULE)
+// ============================================================================
+
 function getHighlightedZones() {
   const squares = [];
+
   if (mode === 'king_spawn') {
-    const kingPos = findKing(turn);
+    const kingPos = findKingOnBoard(board, turn);
     if (!kingPos) return squares;
-    // 5x5 grid centered on the King (dr from -2 to +2, dc from -2 to +2)
+    const spawnType = passives[turn].has('royal_citadel') ? 'n' : 'p';
+
     for (let dr = -2; dr <= 2; dr++) {
       for (let dc = -2; dc <= 2; dc++) {
         const nr = kingPos.r + dr;
         const nc = kingPos.c + dc;
         if (inBounds(nr, nc) && !board[nr][nc]) {
-          squares.push({ r: nr, c: nc });
+          const sim = cloneBoard(board);
+          sim[nr][nc] = { type: spawnType, color: turn, fortress: false };
+          if (isPlacementSafeFromCheckAndStalemate(sim, turn)) {
+            squares.push({ r: nr, c: nc });
+          }
         }
       }
     }
@@ -666,12 +938,46 @@ function getHighlightedZones() {
     const allowedRows = turn === 'w' ? [6, 7] : [0, 1];
     for (const r of allowedRows) {
       for (let c = 0; c < 8; c++) {
-        if (!board[r][c]) squares.push({ r, c });
+        if (!board[r][c]) {
+          const sim = cloneBoard(board);
+          sim[r][c] = { type: pendingBuy.type, color: turn, fortress: false };
+          if (isPlacementSafeFromCheckAndStalemate(sim, turn)) {
+            squares.push({ r, c });
+          }
+        }
       }
     }
   } else if (mode === 'merge_place') {
-    // Player can spawn the merged piece on any of the squares vacated by the traded pieces
-    mergeSelection.forEach(item => squares.push({ r: item.r, c: item.c }));
+    mergeSelection.forEach(item => {
+      const sim = cloneBoard(board);
+      mergeSelection.forEach(m => { sim[m.r][m.c] = null; });
+      sim[item.r][item.c] = { type: pendingMergeResult, color: turn, fortress: false };
+      if (isPlacementSafeFromCheckAndStalemate(sim, turn)) {
+        squares.push({ r: item.r, c: item.c });
+      }
+    });
+  } else if (mode === 'split_place' && pendingSplitQueue.length > 0) {
+    const nextPieceType = pendingSplitQueue[0];
+    const isLastPiece = pendingSplitQueue.length === 1;
+
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        if (!board[r][c]) {
+          const sim = cloneBoard(board);
+          sim[r][c] = { type: nextPieceType, color: turn, fortress: false };
+          // On intermediate placements, just ensure no check is created; on final piece, enforce full check/checkmate/stalemate safety
+          if (isLastPiece) {
+            if (isPlacementSafeFromCheckAndStalemate(sim, turn)) {
+              squares.push({ r, c });
+            }
+          } else {
+            if (!isKingInCheck(sim, turn) && !isKingInCheck(sim, turn === 'w' ? 'b' : 'w')) {
+              squares.push({ r, c });
+            }
+          }
+        }
+      }
+    }
   } else if (mode === 'fortress_pick') {
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
@@ -684,21 +990,26 @@ function getHighlightedZones() {
   return squares;
 }
 
+// ============================================================================
+// TACTICAL COMMANDS: KING SPAWN, MERGE UP, TRADE DOWN (SPLIT)
+// ============================================================================
+
 function activateKingSpawn() {
-  if (kingSpawnUsed[turn]) return;
+  if (kingSpawnUsed[turn] || gameOver) return;
   cancelAction();
   mode = 'king_spawn';
   const zones = getHighlightedZones();
   if (zones.length === 0) {
-    log('No empty squares within the 5×5 area around your King!');
+    log('No safe squares in the 5×5 King zone (cannot cause Check/Checkmate/Stalemate).');
     mode = 'move';
   } else {
-    log('Click any highlighted blue square in the 5×5 zone around your King to spawn.');
+    log('Select a blue square in the 5×5 zone around your King.');
   }
   renderBoard();
 }
 
 function activateMergeMode() {
+  if (gameOver) return;
   cancelAction();
   mode = 'merge_select';
   mergeSelection = [];
@@ -714,24 +1025,24 @@ function updateMergeUI() {
   const confirmBtn = document.getElementById('confirmMergeBtn');
 
   if (mergeSelection.length < 2) {
-    statusEl.textContent = `Selected: ${mergeSelection.length} piece(s) • Value: ${totalVal} (Pick at least 2)`;
+    statusEl.textContent = `Selected: ${mergeSelection.length} piece(s) • Value: ${totalVal}`;
     confirmBtn.disabled = true;
     confirmBtn.textContent = 'Fuse Selected';
   } else if (!targetType) {
-    statusEl.textContent = `Value ${totalVal} does not match a valid piece (Need 3, 5, or 9)`;
+    statusEl.textContent = `Value ${totalVal} invalid (Need 3, 5, or 9)`;
     confirmBtn.disabled = true;
-    confirmBtn.textContent = 'Invalid Total Value';
+    confirmBtn.textContent = 'Invalid Value';
   } else {
-    statusEl.textContent = `Total Value: ${totalVal} → Merges into ${PIECE_NAMES[targetType]}!`;
+    statusEl.textContent = `Value ${totalVal} → Merges into ${PIECE_NAMES[targetType]}!`;
     confirmBtn.disabled = false;
     confirmBtn.textContent = `Create ${PIECE_NAMES[targetType]}`;
   }
 }
 
 function getMergeResultType(totalValue) {
-  if (totalValue === 3) return 'n'; // 3 Pawns (3) = Knight
-  if (totalValue === 5) return 'r'; // 2 Pawns + 1 Knight (5) or 5 Pawns = Rook
-  if (totalValue === 9) return 'q'; // Rook + Knight + Pawn (9) = Queen
+  if (totalValue === 3) return 'n';
+  if (totalValue === 5) return 'r';
+  if (totalValue === 9) return 'q';
   return null;
 }
 
@@ -742,13 +1053,80 @@ function confirmMergeSelection() {
 
   pendingMergeResult = resultType;
   mode = 'merge_place';
-  document.getElementById('mergeStatus').textContent = `Click one of the highlighted traded squares to spawn your ${PIECE_NAMES[resultType]}!`;
+  const safeZones = getHighlightedZones();
+  if (safeZones.length === 0) {
+    log('Cannot merge here: every traded square would cause Check, Checkmate, or Stalemate!');
+    cancelAction();
+    return;
+  }
+  document.getElementById('mergeStatus').textContent = `Click a highlighted traded square to spawn your ${PIECE_NAMES[resultType]}!`;
   document.getElementById('confirmMergeBtn').disabled = true;
-  log(`Select one of the ${mergeSelection.length} traded squares to place your new ${PIECE_NAMES[resultType]}.`);
+  renderBoard();
+}
+
+// TRADE DOWN (E.g., 1 Queen -> 9 Pawns, or 1 Queen -> 1 Rook + 1 Knight + 1 Pawn, etc.)
+function activateSplitMode() {
+  if (gameOver) return;
+  cancelAction();
+  mode = 'split_select';
+  splitSource = null;
+  pendingSplitQueue = [];
+  document.getElementById('splitPanel').classList.add('active');
+  document.getElementById('splitStatus').textContent = 'Click a friendly Knight, Bishop, Rook, or Queen to trade down';
+  document.getElementById('splitOptions').innerHTML = '';
+  renderBoard();
+}
+
+function getSplitRecipes(pieceType) {
+  if (pieceType === 'n' || pieceType === 'b') {
+    return [
+      { label: '3 Pawns (3)', pieces: ['p', 'p', 'p'] }
+    ];
+  }
+  if (pieceType === 'r') {
+    return [
+      { label: '5 Pawns (5)', pieces: ['p', 'p', 'p', 'p', 'p'] },
+      { label: '1 Knight + 2 Pawns (5)', pieces: ['n', 'p', 'p'] },
+      { label: '1 Bishop + 2 Pawns (5)', pieces: ['b', 'p', 'p'] }
+    ];
+  }
+  if (pieceType === 'q') {
+    return [
+      { label: '9 Pawns (9)', pieces: ['p', 'p', 'p', 'p', 'p', 'p', 'p', 'p', 'p'] },
+      { label: '1 Rook + 4 Pawns (9)', pieces: ['r', 'p', 'p', 'p', 'p'] },
+      { label: '1 Rook + 1 Knight + 1 Pawn (9)', pieces: ['r', 'n', 'p'] },
+      { label: '3 Knights (9)', pieces: ['n', 'n', 'n'] }
+    ];
+  }
+  return [];
+}
+
+function beginSplitPlacement(recipe) {
+  if (!splitSource) return;
+  // Save backup in case a mid-trade placement leaves no legal safe square for remaining pieces
+  window._splitBackupBoard = cloneBoard(board);
+  window._splitTradedName = PIECE_NAMES[splitSource.piece.type];
+
+  // Remove the traded piece from the board
+  board[splitSource.r][splitSource.c] = null;
+  pendingSplitQueue = [...recipe.pieces];
+  mode = 'split_place';
+  document.getElementById('splitOptions').innerHTML = '';
+
+  const zones = getHighlightedZones();
+  if (zones.length === 0) {
+    log('Cannot execute this trade: no safe squares available without causing Check/Checkmate/Stalemate!');
+    board = window._splitBackupBoard;
+    cancelAction();
+    return;
+  }
+
+  document.getElementById('splitStatus').textContent = `Place ${PIECE_NAMES[pendingSplitQueue[0]]} (${pendingSplitQueue.length} remaining) on any highlighted safe square`;
   renderBoard();
 }
 
 function selectShopPiece(type, cost) {
+  if (gameOver) return;
   if (coins[turn] < cost) {
     log(`Not enough coins! Need ${cost}, you have ${coins[turn]}.`);
     return;
@@ -758,26 +1136,40 @@ function selectShopPiece(type, cost) {
   pendingBuy = { type, cost };
   const zones = getHighlightedZones();
   if (zones.length === 0) {
-    log('No empty squares in your home ranks!');
+    log('No safe empty squares in your home ranks (cannot cause Check/Checkmate/Stalemate).');
     cancelAction();
     return;
   }
-  log(`Select a blue square in your home ranks to deploy ${PIECE_NAMES[type]} (${cost} coins).`);
+  log(`Select a safe blue square in your home ranks to deploy ${PIECE_NAMES[type]}.`);
   renderBoard();
 }
 
 function cancelAction() {
+  if (mode === 'split_place' && window._splitBackupBoard) {
+    board = window._splitBackupBoard;
+    window._splitBackupBoard = null;
+    log('Trade cancelled — original piece restored.');
+  }
   mode = 'move';
   pendingBuy = null;
   selectedSquare = null;
   validMoves = [];
   mergeSelection = [];
   pendingMergeResult = null;
+  splitSource = null;
+  pendingSplitQueue = [];
   document.getElementById('mergePanel').classList.remove('active');
+  document.getElementById('splitPanel').classList.remove('active');
   renderBoard();
 }
 
+// ============================================================================
+// BOARD CLICK HANDLER
+// ============================================================================
+
 function handleSquareClick(r, c) {
+  if (gameOver) return;
+
   // 1. Immortal Fortress Target Selection
   if (mode === 'fortress_pick') {
     const zones = getHighlightedZones();
@@ -822,15 +1214,13 @@ function handleSquareClick(r, c) {
     return;
   }
 
-  // 4. Merge Placement on Traded Square
+  // 4. Merge Placement on Safe Traded Square
   if (mode === 'merge_place') {
-    const chosenSlot = mergeSelection.find(m => m.r === r && m.c === c);
-    if (chosenSlot) {
-      // Remove all traded pieces
+    const safeZones = getHighlightedZones();
+    if (safeZones.some(s => s.r === r && s.c === c)) {
       mergeSelection.forEach(item => {
         board[item.r][item.c] = null;
       });
-      // Spawn new merged piece on the chosen traded square
       board[r][c] = { type: pendingMergeResult, color: turn, fortress: false };
       log(`${turn === 'w' ? 'White' : 'Black'} merged ${mergeSelection.length} pieces into a ${PIECE_NAMES[pendingMergeResult]}!`);
       cancelAction();
@@ -839,7 +1229,55 @@ function handleSquareClick(r, c) {
     return;
   }
 
-  // 5. Shop Purchase Placement
+  // 5. Split / Trade Down Source Selection
+  if (mode === 'split_select') {
+    const piece = board[r][c];
+    if (piece && piece.color === turn && piece.type !== 'k' && piece.type !== 'p' && !piece.fortress) {
+      splitSource = { r, c, piece };
+      const recipes = getSplitRecipes(piece.type);
+      document.getElementById('splitStatus').textContent = `Trade ${PIECE_NAMES[piece.type]} (Value ${PIECE_VALUES[piece.type]}) for:`;
+      const optBox = document.getElementById('splitOptions');
+      optBox.innerHTML = '';
+      recipes.forEach(rec => {
+        const btn = document.createElement('button');
+        btn.textContent = rec.label;
+        btn.style.background = '#0f766e';
+        btn.style.borderColor = '#14b8a6';
+        btn.onclick = () => beginSplitPlacement(rec);
+        optBox.appendChild(btn);
+      });
+      renderBoard();
+    }
+    return;
+  }
+
+  // 6. Split / Trade Down Sequential Safe Placement
+  if (mode === 'split_place' && pendingSplitQueue.length > 0) {
+    const safeZones = getHighlightedZones();
+    if (safeZones.some(s => s.r === r && s.c === c)) {
+      const pieceType = pendingSplitQueue.shift();
+      board[r][c] = { type: pieceType, color: turn, fortress: false };
+
+      if (pendingSplitQueue.length === 0) {
+        window._splitBackupBoard = null;
+        log(`${turn === 'w' ? 'White' : 'Black'} traded down their ${window._splitTradedName}!`);
+        cancelAction();
+        updateUI();
+      } else {
+        const nextZones = getHighlightedZones();
+        if (nextZones.length === 0) {
+          log('Trade aborted: remaining pieces could not be placed without causing Check/Checkmate/Stalemate!');
+          cancelAction();
+          return;
+        }
+        document.getElementById('splitStatus').textContent = `Place ${PIECE_NAMES[pendingSplitQueue[0]]} (${pendingSplitQueue.length} remaining) on a highlighted safe square`;
+        renderBoard();
+      }
+    }
+    return;
+  }
+
+  // 7. Shop Purchase Placement
   if (mode === 'buy' && pendingBuy) {
     const zones = getHighlightedZones();
     if (zones.some(s => s.r === r && s.c === c)) {
@@ -854,14 +1292,14 @@ function handleSquareClick(r, c) {
     return;
   }
 
-  // 6. Standard / Ranged Attack Execution
+  // 8. Standard / Ranged Legal Move Execution
   const moveTarget = validMoves.find(m => m.r === r && m.c === c);
   if (selectedSquare && moveTarget) {
     executeMove(selectedSquare.r, selectedSquare.c, r, c, moveTarget.ranged);
     return;
   }
 
-  // 7. Select Friendly Piece
+  // 9. Select Friendly Piece
   const clickedPiece = board[r][c];
   if (clickedPiece && clickedPiece.color === turn) {
     if (clickedPiece.fortress) {
@@ -872,7 +1310,7 @@ function handleSquareClick(r, c) {
       return;
     }
     selectedSquare = { r, c };
-    validMoves = getLegalArenaMoves(r, c, clickedPiece);
+    validMoves = getStrictLegalMoves(board, r, c, clickedPiece);
     renderBoard();
   } else {
     selectedSquare = null;
@@ -898,12 +1336,6 @@ function executeMove(fromR, fromC, toR, toC, isRangedAttack) {
       board[toR][toC] = attacker;
       board[fromR][fromC] = null;
     }
-
-    if (defender.type === 'k') {
-      renderBoard();
-      endGame(turn);
-      return;
-    }
   } else {
     board[toR][toC] = attacker;
     board[fromR][fromC] = null;
@@ -923,18 +1355,24 @@ function finishTurn() {
   validMoves = [];
   totalMoves++;
 
-  // Reset per-turn King spawn when both players have moved
   if (totalMoves % 2 === 0) {
     kingSpawnUsed = { w: false, b: false };
   }
 
+  const nextTurn = turn === 'w' ? 'b' : 'w';
+  turn = nextTurn;
+
+  // Evaluate standard Check, Checkmate, and Stalemate immediately after a move
+  if (evaluateBoardEndState(nextTurn)) {
+    updateUI();
+    return;
+  }
+
   // Every 5 moves, trigger Permanent Ability Draft for both players
   if (totalMoves > 0 && totalMoves % 5 === 0) {
-    turn = turn === 'w' ? 'b' : 'w';
     updateUI();
     triggerAbilityDraft();
   } else {
-    turn = turn === 'w' ? 'b' : 'w';
     updateUI();
   }
 }
@@ -959,7 +1397,6 @@ function showNextCardSelection() {
   document.getElementById('cardModalSubtitle').textContent = `5 Moves Reached! Choose 1 permanent rule change for the rest of the match:`;
 
   container.innerHTML = '';
-  // Filter out non-stackable passives the player already owns (Iron Bastion can be picked multiple times)
   const available = PERMANENT_ABILITIES.filter(a => a.id === 'immortal_fortress' || !passives[player].has(a.id));
   const pool = available.length >= 3 ? available : PERMANENT_ABILITIES;
   const choices = [...pool].sort(() => 0.5 - Math.random()).slice(0, 3);
@@ -990,7 +1427,6 @@ function applyPermanentAbility(player, card) {
   log(`${pName} unlocked permanent ability: ${card.icon} ${card.title}!`);
 
   if (card.id === 'immortal_fortress') {
-    // Temporarily switch turn context so player clicks which piece becomes a fortress
     const savedTurn = turn;
     turn = player;
     document.getElementById('cardModal').classList.remove('active');
@@ -1021,117 +1457,14 @@ function continueAfterCardPick() {
   showNextCardSelection();
 }
 
-function canCaptureTarget(attacker, defender) {
-  if (!defender || defender.color === attacker.color) return false;
-  // Immortal Fortress blocks attacks and cannot be captured
-  if (defender.fortress) return false;
-  // Phalanx Armor: Pawns cannot capture enemy Pawns if enemy has vanguard_pawn
-  if (attacker.type === 'p' && defender.type === 'p' && passives[defender.color].has('vanguard_pawn')) {
-    return false;
-  }
-  return true;
-}
-
-function getLegalArenaMoves(r, c, piece) {
-  const moves = [];
-  const color = piece.color;
-  const dir = color === 'w' ? -1 : 1;
-
-  const isRangedRook = piece.type === 'r' && passives[color].has('rook_artillery');
-  const isRangedBishop = piece.type === 'b' && passives[color].has('sniper_bishop');
-
-  const addSlideDirection = (dr, dc, rangedCapture) => {
-    let nr = r + dr;
-    let nc = c + dc;
-    while (inBounds(nr, nc)) {
-      const target = board[nr][nc];
-      if (!target) {
-        moves.push({ r: nr, c: nc, ranged: false });
-      } else {
-        // Any piece (including Immortal Fortress) blocks further line of sight
-        if (canCaptureTarget(piece, target)) {
-          moves.push({ r: nr, c: nc, ranged: rangedCapture });
-        }
-        break;
-      }
-      nr += dr;
-      nc += dc;
-    }
-  };
-
-  if (piece.type === 'p') {
-    if (inBounds(r + dir, c) && !board[r + dir][c]) {
-      moves.push({ r: r + dir, c, ranged: false });
-      const startRow = color === 'w' ? 6 : 1;
-      if (r === startRow && !board[r + 2 * dir][c]) {
-        moves.push({ r: r + 2 * dir, c, ranged: false });
-      }
-    }
-    for (const dc of [-1, 1]) {
-      const nr = r + dir, nc = c + dc;
-      if (inBounds(nr, nc) && canCaptureTarget(piece, board[nr][nc])) {
-        moves.push({ r: nr, c: nc, ranged: false });
-      }
-    }
-  }
-
-  if (piece.type === 'n') {
-    const jumps = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
-    jumps.forEach(([dr, dc]) => {
-      const nr = r + dr, nc = c + dc;
-      if (!inBounds(nr, nc)) return;
-      const target = board[nr][nc];
-      if (!target || canCaptureTarget(piece, target)) {
-        moves.push({ r: nr, c: nc, ranged: false });
-      }
-    });
-  }
-
-  if (piece.type === 'k') {
-    for (let dr = -1; dr <= 1; dr++) {
-      for (let dc = -1; dc <= 1; dc++) {
-        if (dr === 0 && dc === 0) continue;
-        const nr = r + dr, nc = c + dc;
-        if (!inBounds(nr, nc)) continue;
-        const target = board[nr][nc];
-        if (!target || canCaptureTarget(piece, target)) {
-          moves.push({ r: nr, c: nc, ranged: false });
-        }
-      }
-    }
-  }
-
-  if (piece.type === 'r' || piece.type === 'q') {
-    const ortho = [[-1,0],[1,0],[0,-1],[0,1]];
-    ortho.forEach(([dr, dc]) => addSlideDirection(dr, dc, isRangedRook));
-  }
-
-  if (piece.type === 'b' || piece.type === 'q') {
-    const diag = [[-1,-1],[-1,1],[1,-1],[1,1]];
-    diag.forEach(([dr, dc]) => addSlideDirection(dr, dc, isRangedBishop));
-  }
-
-  return moves;
-}
-
-function findKing(color) {
-  for (let r = 0; r < 8; r++) {
-    for (let c = 0; c < 8; c++) {
-      if (board[r][c] && board[r][c].color === color && board[r][c].type === 'k') {
-        return { r, c };
-      }
-    }
-  }
-  return null;
-}
-
 function inBounds(r, c) {
   return r >= 0 && r < 8 && c >= 0 && c < 8;
 }
 
-function endGame(winnerColor) {
-  document.getElementById('winnerTitle').textContent = `${winnerColor === 'w' ? '⚪ White' : '⚫ Black'} Wins!`;
-  document.getElementById('winnerSubtitle').textContent = `Arena conquered on Move ${totalMoves + 1}!`;
+function endGame(title, subtitle) {
+  gameOver = true;
+  document.getElementById('winnerTitle').textContent = title;
+  document.getElementById('winnerSubtitle').textContent = subtitle;
   document.getElementById('gameOverModal').classList.add('active');
 }
 
