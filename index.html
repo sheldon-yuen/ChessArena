@@ -275,6 +275,11 @@
     grid-template-columns: repeat(3, 1fr);
     gap: 6px;
   }
+  .saved-abilities-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
   .shop-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -324,6 +329,16 @@
   .btn-split:hover:not(:disabled) {
     background: linear-gradient(135deg, #14b8a6, #0d9488);
     color: #fff;
+  }
+  .btn-saved-ability {
+    background: linear-gradient(135deg, #b45309, #92400e);
+    border-color: #f59e0b;
+    color: #fef3c7;
+    flex: 1;
+  }
+  .btn-saved-ability:hover:not(:disabled) {
+    background: linear-gradient(135deg, #f59e0b, #d97706);
+    color: #000;
   }
 
   .sub-panel {
@@ -747,6 +762,11 @@
       </div>
     </div>
 
+    <div id="savedAbilitiesSection" style="display:none;">
+      <div class="section-title">Saved Abilities (Use Anytime)</div>
+      <div class="saved-abilities-grid" id="savedAbilitiesContainer"></div>
+    </div>
+
     <div class="sub-panel" id="mergePanel" style="border-color:#6b21a8;">
       <div style="font-size:0.84rem;font-weight:bold;color:#e9d5ff;" id="mergeStatus">Select 2+ friendly pieces to fuse</div>
       <div style="font-size:0.75rem;color:var(--muted);">Values: Pawn=1, Knight/Bishop=3, Rook=5, Queen=9</div>
@@ -927,6 +947,10 @@ function broadcastCurrentGameState(actionLogText) {
         w: Array.from(passives.w),
         b: Array.from(passives.b)
       },
+      savedAbilities: {
+        w: Array.from(savedAbilities.w),
+        b: Array.from(savedAbilities.b)
+      },
       tempEffects: {
         w: { ...tempEffects.w },
         b: { ...tempEffects.b }
@@ -953,6 +977,12 @@ function applyRemoteGameState(state) {
     w: new Set(state.passives.w || []),
     b: new Set(state.passives.b || [])
   };
+  if (state.savedAbilities) {
+    savedAbilities = {
+      w: new Set(state.savedAbilities.w || []),
+      b: new Set(state.savedAbilities.b || [])
+    };
+  }
   if (state.tempEffects) {
     tempEffects = {
       w: { ...state.tempEffects.w },
@@ -1310,7 +1340,7 @@ function getSafeSpawnCandidatesForColor(color) {
       const nc = kPos.c + dc;
       if (inBounds(nr, nc) && !board[nr][nc]) {
         const sim = cloneBoard(board);
-        sim[nr][nc] = { type: spawnType, color };
+        sim[nr][nc] = { type: spawnType, color, bastion: false };
         if (isPlacementSafeFromCheckAndStalemate(sim, color)) {
           list.push({ r: nr, c: nc });
         }
@@ -1327,7 +1357,7 @@ function getSafeBuyCandidatesForColor(color, type) {
     for (let c = 0; c < 8; c++) {
       if (!board[r][c]) {
         const sim = cloneBoard(board);
-        sim[r][c] = { type, color };
+        sim[r][c] = { type, color, bastion: false };
         if (isPlacementSafeFromCheckAndStalemate(sim, color)) {
           list.push({ r, c });
         }
@@ -1346,6 +1376,19 @@ function scheduleBotTurn() {
 
 function runBotTurnNow() {
   if (gameOver || matchMode !== 'ai' || turn !== 'b' || pendingAbilityPlayer || pendingPromotion) return;
+
+  // If bot saved Citadel Bastion Queen and has a normal Queen on the board, convert it automatically
+  if (savedAbilities.b.has('bastion_queen') && hasNormalQueenOnBoard(board, 'b')) {
+    const qPos = findFirstNormalQueen(board, 'b');
+    if (qPos) {
+      board[qPos.r][qPos.c] = { type: 'q', color: 'b', bastion: true };
+      savedAbilities.b.delete('bastion_queen');
+      passives.b.add('bastion_queen');
+      log(`🏰 ${blackPlayerName} activated saved Citadel Bastion Queen on their Queen!`);
+      updateUI();
+    }
+  }
+
   const bot = activeBot();
   const spawnZones = getSafeSpawnCandidatesForColor('b');
   const buyZones = getSafeBuyCandidatesForColor('b', 'n');
@@ -1368,7 +1411,7 @@ function runBotTurnNow() {
 
   if (action.kind === 'spawn') {
     const spawnType = passives.b.has('royal_citadel') ? 'n' : 'p';
-    board[action.r][action.c] = { type: spawnType, color: 'b' };
+    board[action.r][action.c] = { type: spawnType, color: 'b', bastion: false };
     lastKingSpawnPlayerMove.b = playerMoves.b;
     enPassantTarget = null;
     log(`${blackPlayerName} spawned a ${PIECE_NAMES[spawnType]}!`);
@@ -1382,7 +1425,7 @@ function runBotTurnNow() {
     const chosenSpot = spots.find(s => s.r === action.r && s.c === action.c) || spots[0];
     if (chosenSpot && coins.b >= action.cost) {
       coins.b -= action.cost;
-      board[chosenSpot.r][chosenSpot.c] = { type: action.type, color: 'b' };
+      board[chosenSpot.r][chosenSpot.c] = { type: action.type, color: 'b', bastion: false };
       enPassantTarget = null;
       log(`${blackPlayerName} bought a ${PIECE_NAMES[action.type]} for ${action.cost} coins.`);
       updateUI();
@@ -1412,7 +1455,7 @@ const STORAGE_ACTIVE_GUESTS_KEY = 'chess_arena_active_guests_v2';
 const SESSION_USER_KEY = 'chess_arena_tab_user_v2';
 
 let currentSessionUser = null;
-let matchMode = 'self'; // 'ai', 'online', 'self'
+let matchMode = 'self';
 let whitePlayerName = 'White';
 let blackPlayerName = 'Black';
 
@@ -1685,9 +1728,9 @@ const ABILITY_POOL = [
     id: 'bastion_queen',
     icon: '🏰',
     title: 'Citadel Bastion Queen',
-    desc: 'Place a Bastion Queen on any square. It cannot move normally or be captured, blocks sliding/ranged attacks through its square, and spawns a Pawn in one of 8 adjacent squares each turn (replaces an enemy piece if picked; does nothing if all 8 are occupied).',
-    tag: 'Permanent + Active Placement',
-    requiresTarget: 'bastion_place'
+    desc: 'Save this ability and use it whenever you have a Queen! Converts your Queen (and moves it to any square you choose). It cannot move normally or be captured, blocks all attacks, and spawns a Pawn on 1 of 8 adjacent squares each turn (replaces an enemy piece if picked; does nothing if all 8 are occupied).',
+    tag: 'Saveable • Requires Queen',
+    saveable: true
   },
   {
     id: 'bastion_knight_bishop',
@@ -1695,15 +1738,15 @@ const ABILITY_POOL = [
     title: 'Bastion Vanguard Upgrade',
     desc: 'Upgrades your Citadel Bastion Queen so its 8-neighbor spawn summons a Knight or Bishop instead of only a Pawn.',
     tag: 'Permanent Upgrade',
-    requiresTarget: null
+    saveable: false
   },
   {
     id: 'bastion_relocate',
     icon: '🌀',
     title: 'Bastion Blink',
-    desc: 'Move your existing Citadel Bastion Queen to any unoccupied square on the board.',
-    tag: 'Active Placement Ability',
-    requiresTarget: 'bastion_move'
+    desc: 'Saveable ability: Move your Citadel Bastion Queen to any unoccupied square on the board whenever you choose.',
+    tag: 'Saveable Active Ability',
+    saveable: true
   },
   {
     id: 'rook_artillery',
@@ -1711,7 +1754,7 @@ const ABILITY_POOL = [
     title: 'Siege Artillery',
     desc: 'Your Rooks can eliminate any enemy piece in their line of sight WITHOUT moving from their square.',
     tag: 'Permanent Match Passive',
-    requiresTarget: null
+    saveable: false
   },
   {
     id: 'sniper_bishop',
@@ -1719,7 +1762,7 @@ const ABILITY_POOL = [
     title: 'Arcane Snipers',
     desc: 'Your Bishops can destroy enemy targets diagonally WITHOUT leaving their current square.',
     tag: 'Permanent Match Passive',
-    requiresTarget: null
+    saveable: false
   },
   {
     id: 'bounty_master',
@@ -1727,7 +1770,7 @@ const ABILITY_POOL = [
     title: 'War Profiteer',
     desc: 'All captures grant +2 bonus coins on top of the 2x piece value bounty for the rest of the match.',
     tag: 'Permanent Economy Passive',
-    requiresTarget: null
+    saveable: false
   },
   {
     id: 'royal_citadel',
@@ -1735,7 +1778,7 @@ const ABILITY_POOL = [
     title: 'Grand Marshal',
     desc: 'Your King can spawn Knights instead of Pawns when using the King Spawn ability.',
     tag: 'Permanent King Upgrade',
-    requiresTarget: null
+    saveable: false
   },
   {
     id: 'vanguard_pawn',
@@ -1743,7 +1786,7 @@ const ABILITY_POOL = [
     title: 'Phalanx Armor',
     desc: 'All your Pawns become immune to capture from enemy Pawns for the entire match.',
     tag: 'Permanent Army Passive',
-    requiresTarget: null
+    saveable: false
   },
   {
     id: 'temp_war_surge',
@@ -1753,7 +1796,7 @@ const ABILITY_POOL = [
     tag: 'Temporary (4 Moves)',
     tempKey: 'warSurgeMoves',
     tempDuration: 4,
-    requiresTarget: null
+    saveable: false
   },
   {
     id: 'temp_pawn_shield',
@@ -1763,7 +1806,7 @@ const ABILITY_POOL = [
     tag: 'Temporary (3 Moves)',
     tempKey: 'aegisMoves',
     tempDuration: 3,
-    requiresTarget: null
+    saveable: false
   }
 ];
 
@@ -1781,12 +1824,14 @@ let pendingMergeResult = null;
 let splitSource = null;
 let pendingSplitQueue = [];
 let passives = { w: new Set(), b: new Set() };
+let savedAbilities = { w: new Set(), b: new Set() };
 let tempEffects = {
   w: { warSurgeMoves: 0, aegisMoves: 0 },
   b: { warSurgeMoves: 0, aegisMoves: 0 }
 };
 let pendingAbilityPlayer = null;
 let pendingAbilityLogContext = '';
+let selectedQueenForBastion = null;
 let gameOver = false;
 
 let castlingRights = {
@@ -1830,6 +1875,40 @@ function findBastionSquare(b, color) {
   return null;
 }
 
+function hasNormalQueenOnBoard(b, color) {
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      if (b[r][c] && b[r][c].color === color && b[r][c].type === 'q' && !b[r][c].bastion) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function findFirstNormalQueen(b, color) {
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      if (b[r][c] && b[r][c].color === color && b[r][c].type === 'q' && !b[r][c].bastion) {
+        return { r, c };
+      }
+    }
+  }
+  return null;
+}
+
+function countNormalQueensOnBoard(b, color) {
+  let count = 0;
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      if (b[r][c] && b[r][c].color === color && b[r][c].type === 'q' && !b[r][c].bastion) {
+        count++;
+      }
+    }
+  }
+  return count;
+}
+
 function initGame() {
   if (botTurnTimer) clearTimeout(botTurnTimer);
   document.getElementById('gameOverModal').classList.remove('active');
@@ -1859,12 +1938,14 @@ function initGame() {
   splitSource = null;
   pendingSplitQueue = [];
   passives = { w: new Set(), b: new Set() };
+  savedAbilities = { w: new Set(), b: new Set() };
   tempEffects = {
     w: { warSurgeMoves: 0, aegisMoves: 0 },
     b: { warSurgeMoves: 0, aegisMoves: 0 }
   };
   pendingAbilityPlayer = null;
   pendingAbilityLogContext = '';
+  selectedQueenForBastion = null;
   gameOver = false;
   pendingPromotion = null;
 
@@ -1898,6 +1979,83 @@ function recordPosition(b, activeTurn, rights, ep) {
   const key = getPositionKey(b, activeTurn, rights, ep);
   positionHistory[key] = (positionHistory[key] || 0) + 1;
   return positionHistory[key];
+}
+
+function renderSavedAbilitiesBar() {
+  const section = document.getElementById('savedAbilitiesSection');
+  const container = document.getElementById('savedAbilitiesContainer');
+  container.innerHTML = '';
+
+  const mySaved = Array.from(savedAbilities[turn] || []);
+  if (mySaved.length === 0) {
+    section.style.display = 'none';
+    return;
+  }
+
+  section.style.display = 'block';
+  const canActLocally = isLocalPlayersTurn() && !gameOver;
+
+  mySaved.forEach(abId => {
+    const btn = document.createElement('button');
+    btn.className = 'btn-saved-ability';
+
+    if (abId === 'bastion_queen') {
+      const hasQueen = hasNormalQueenOnBoard(board, turn);
+      btn.textContent = hasQueen
+        ? '🏰 Activate Citadel Bastion Queen'
+        : '🏰 Bastion Queen (Need a Queen)';
+      btn.disabled = !canActLocally || !hasQueen;
+      btn.onclick = () => triggerSavedBastionQueen();
+    } else if (abId === 'bastion_relocate') {
+      const hasBastion = Boolean(findBastionSquare(board, turn));
+      btn.textContent = hasBastion
+        ? '🌀 Use Bastion Blink (Move Bastion)'
+        : '🌀 Bastion Blink (Need Bastion Queen)';
+      btn.disabled = !canActLocally || !hasBastion;
+      btn.onclick = () => triggerSavedBastionRelocate();
+    }
+    container.appendChild(btn);
+  });
+}
+
+function triggerSavedBastionQueen() {
+  if (gameOver || !isLocalPlayersTurn()) return;
+  if (!savedAbilities[turn].has('bastion_queen')) return;
+  if (!hasNormalQueenOnBoard(board, turn)) {
+    log('You need a Queen on the board before activating Citadel Bastion Queen!');
+    return;
+  }
+
+  cancelAction();
+  const queenCount = countNormalQueensOnBoard(board, turn);
+  if (queenCount === 1) {
+    selectedQueenForBastion = findFirstNormalQueen(board, turn);
+    mode = 'bastion_place';
+    document.getElementById('abilityPlacementStatus').textContent = 'Select any square on the board to place your Citadel Bastion Queen.';
+    document.getElementById('abilityPlacementPanel').classList.add('active');
+    renderBoard();
+  } else {
+    selectedQueenForBastion = null;
+    mode = 'bastion_select_queen';
+    document.getElementById('abilityPlacementStatus').textContent = 'Click which of your Queens you want to transform into the Citadel Bastion Queen.';
+    document.getElementById('abilityPlacementPanel').classList.add('active');
+    renderBoard();
+  }
+}
+
+function triggerSavedBastionRelocate() {
+  if (gameOver || !isLocalPlayersTurn()) return;
+  if (!savedAbilities[turn].has('bastion_relocate')) return;
+  if (!findBastionSquare(board, turn)) {
+    log('You must have a Citadel Bastion Queen active on the board first!');
+    return;
+  }
+
+  cancelAction();
+  mode = 'bastion_move';
+  document.getElementById('abilityPlacementStatus').textContent = 'Click any unoccupied square to move your Citadel Bastion Queen.';
+  document.getElementById('abilityPlacementPanel').classList.add('active');
+  renderBoard();
 }
 
 function updateUI() {
@@ -1944,6 +2102,7 @@ function updateUI() {
     ? `👑 ${unitLabel} (Ready)`
     : `👑 ${unitLabel} (${remSpawnMoves}m)`;
 
+  renderSavedAbilitiesBar();
   renderPassiveTags('w');
   renderPassiveTags('b');
   renderBoard();
@@ -1959,6 +2118,16 @@ function renderPassiveTags(color) {
       span.className = 'passive-tag';
       span.title = ab.desc;
       span.textContent = `${ab.icon} ${ab.title}`;
+      container.appendChild(span);
+    }
+  });
+  savedAbilities[color].forEach(id => {
+    const ab = ABILITY_POOL.find(a => a.id === id);
+    if (ab) {
+      const span = document.createElement('span');
+      span.className = 'passive-tag temp-tag';
+      span.title = ab.desc;
+      span.textContent = `📦 Saved: ${ab.title}`;
       container.appendChild(span);
     }
   });
@@ -2051,7 +2220,6 @@ function renderBoard() {
 
 function canCaptureTarget(attacker, defender) {
   if (!defender || defender.color === attacker.color) return false;
-  // Bastion Queen cannot be captured
   if (defender.bastion) return false;
   if (attacker.type === 'p' && defender.type === 'p' && passives[defender.color].has('vanguard_pawn')) {
     return false;
@@ -2062,7 +2230,6 @@ function canCaptureTarget(attacker, defender) {
   return true;
 }
 
-// Bastion Queen blocks all attacks passing through its square
 function isSquareAttackedBy(b, targetR, targetC, attackerColor) {
   for (let r = 0; r < 8; r++) {
     for (let c = 0; c < 8; c++) {
@@ -2093,7 +2260,6 @@ function isSquareAttackedBy(b, targetR, targetC, attackerColor) {
             if (nr === targetR && nc === targetC) return true;
             const occupant = b[nr][nc];
             if (occupant) {
-              // Any piece—and especially a Bastion Queen—blocks sliding rays beyond it
               break;
             }
             nr += dr;
@@ -2107,7 +2273,6 @@ function isSquareAttackedBy(b, targetR, targetC, attackerColor) {
 }
 
 function getPseudoMovesForBoard(b, r, c, piece, epTarget = enPassantTarget, includeCastling = true, rights = castlingRights) {
-  // Bastion Queen cannot move normally
   if (piece.bastion) return [];
 
   const moves = [];
@@ -2362,11 +2527,21 @@ function getHighlightedZones() {
     return getSafeSpawnCandidatesForColor(turn);
   } else if (mode === 'buy' && pendingBuy) {
     return getSafeBuyCandidatesForColor(turn, pendingBuy.type);
+  } else if (mode === 'bastion_select_queen') {
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const cell = board[r][c];
+        if (cell && cell.color === turn && cell.type === 'q' && !cell.bastion) {
+          squares.push({ r, c });
+        }
+      }
+    }
   } else if (mode === 'bastion_place') {
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
         const cell = board[r][c];
-        if (!cell || (cell.color === turn && cell.type !== 'k')) {
+        const isSourceQueen = selectedQueenForBastion && selectedQueenForBastion.r === r && selectedQueenForBastion.c === c;
+        if (!cell || isSourceQueen || (cell.color === turn && cell.type !== 'k')) {
           squares.push({ r, c });
         }
       }
@@ -2414,11 +2589,6 @@ function getHighlightedZones() {
   return squares;
 }
 
-// Bastion Queen surrounding-square spawn mechanic:
-// Picks one of the 8 squares around the Bastion Queen.
-// If all 8 squares are occupied, nothing happens.
-// If an enemy piece is on that picked square, the spawned piece replaces that enemy piece
-// (even if the enemy piece had an anti-capture protection, because Bastion replacement overrides normal capture).
 function processBastionAdjacentSpawn(color) {
   const bPos = findBastionSquare(board, color);
   if (!bPos) return '';
@@ -2443,7 +2613,6 @@ function processBastionAdjacentSpawn(color) {
   const picked = neighbors[Math.floor(Math.random() * neighbors.length)];
   const occupant = board[picked.r][picked.c];
 
-  // Do not replace friendly pieces or the enemy King
   if (occupant && (occupant.color === color || occupant.type === 'k')) {
     return '';
   }
@@ -2544,22 +2713,35 @@ function activateSplitMode() {
 }
 
 function getSplitRecipes(pieceType) {
-  if (pieceType === 'n' || pieceType === 'b') {
-    return [{ label: '3 Pawns (3)', pieces: ['p', 'p', 'p'] }];
+  if (pieceType === 'n') {
+    return [
+      { label: '1 Bishop (3)', pieces: ['b'] },
+      { label: '3 Pawns (3)', pieces: ['p', 'p', 'p'] }
+    ];
+  }
+  if (pieceType === 'b') {
+    return [
+      { label: '1 Knight (3)', pieces: ['n'] },
+      { label: '3 Pawns (3)', pieces: ['p', 'p', 'p'] }
+    ];
   }
   if (pieceType === 'r') {
     return [
-      { label: '5 Pawns (5)', pieces: ['p', 'p', 'p', 'p', 'p'] },
       { label: '1 Knight + 2 Pawns (5)', pieces: ['n', 'p', 'p'] },
-      { label: '1 Bishop + 2 Pawns (5)', pieces: ['b', 'p', 'p'] }
+      { label: '1 Bishop + 2 Pawns (5)', pieces: ['b', 'p', 'p'] },
+      { label: '5 Pawns (5)', pieces: ['p', 'p', 'p', 'p', 'p'] }
     ];
   }
   if (pieceType === 'q') {
     return [
-      { label: '9 Pawns (9)', pieces: ['p', 'p', 'p', 'p', 'p', 'p', 'p', 'p', 'p'] },
-      { label: '1 Rook + 4 Pawns (9)', pieces: ['r', 'p', 'p', 'p', 'p'] },
       { label: '1 Rook + 1 Knight + 1 Pawn (9)', pieces: ['r', 'n', 'p'] },
-      { label: '3 Knights (9)', pieces: ['n', 'n', 'n'] }
+      { label: '1 Rook + 1 Bishop + 1 Pawn (9)', pieces: ['r', 'b', 'p'] },
+      { label: '3 Knights (9)', pieces: ['n', 'n', 'n'] },
+      { label: '3 Bishops (9)', pieces: ['b', 'b', 'b'] },
+      { label: '2 Knights + 1 Bishop (9)', pieces: ['n', 'n', 'b'] },
+      { label: '1 Knight + 2 Bishops (9)', pieces: ['n', 'b', 'b'] },
+      { label: '1 Rook + 4 Pawns (9)', pieces: ['r', 'p', 'p', 'p', 'p'] },
+      { label: '9 Pawns (9)', pieces: ['p', 'p', 'p', 'p', 'p', 'p', 'p', 'p', 'p'] }
     ];
   }
   return [];
@@ -2620,6 +2802,7 @@ function cancelAction() {
   pendingMergeResult = null;
   splitSource = null;
   pendingSplitQueue = [];
+  selectedQueenForBastion = null;
   document.getElementById('mergePanel').classList.remove('active');
   document.getElementById('splitPanel').classList.remove('active');
   document.getElementById('abilityPlacementPanel').classList.remove('active');
@@ -2631,6 +2814,17 @@ function handleSquareClick(r, c) {
   if (!isLocalPlayersTurn()) return;
   const activeName = turn === 'w' ? whitePlayerName : blackPlayerName;
 
+  if (mode === 'bastion_select_queen') {
+    const cell = board[r][c];
+    if (cell && cell.color === turn && cell.type === 'q' && !cell.bastion) {
+      selectedQueenForBastion = { r, c };
+      mode = 'bastion_place';
+      document.getElementById('abilityPlacementStatus').textContent = 'Select any square on the board to place your Citadel Bastion Queen.';
+      renderBoard();
+    }
+    return;
+  }
+
   if (mode === 'bastion_place') {
     const zones = getHighlightedZones();
     if (zones.some(s => s.r === r && s.c === c)) {
@@ -2638,8 +2832,18 @@ function handleSquareClick(r, c) {
       if (oldBastion) {
         board[oldBastion.r][oldBastion.c] = null;
       }
+      if (selectedQueenForBastion && board[selectedQueenForBastion.r][selectedQueenForBastion.c]) {
+        board[selectedQueenForBastion.r][selectedQueenForBastion.c] = null;
+      } else {
+        const fallbackQueen = findFirstNormalQueen(board, turn);
+        if (fallbackQueen) {
+          board[fallbackQueen.r][fallbackQueen.c] = null;
+        }
+      }
       board[r][c] = { type: 'q', color: turn, bastion: true };
-      const msg = `🏰 ${activeName} placed a Citadel Bastion Queen (cannot move or be captured, blocks attacks)!`;
+      savedAbilities[turn].delete('bastion_queen');
+      passives[turn].add('bastion_queen');
+      const msg = `🏰 ${activeName} activated Citadel Bastion Queen on their Queen (cannot move or be captured, blocks attacks)!`;
       log(msg);
       cancelAction();
       updateUI();
@@ -2657,7 +2861,8 @@ function handleSquareClick(r, c) {
         board[oldBastion.r][oldBastion.c] = null;
       }
       board[r][c] = { type: 'q', color: turn, bastion: true };
-      const msg = `🌀 ${activeName} moved their Citadel Bastion Queen to a new square!`;
+      savedAbilities[turn].delete('bastion_relocate');
+      const msg = `🌀 ${activeName} used Bastion Blink to move their Citadel Bastion Queen!`;
       log(msg);
       cancelAction();
       updateUI();
@@ -2748,7 +2953,7 @@ function handleSquareClick(r, c) {
       if (pendingSplitQueue.length === 0) {
         window._splitBackupBoard = null;
         enPassantTarget = null;
-        const msg = `${activeName} traded down their ${window._splitTradedName}!`;
+        const msg = `${activeName} traded their ${window._splitTradedName}!`;
         log(msg);
         cancelAction();
         updateUI();
@@ -2963,7 +3168,6 @@ function finalizeMove(moverColor, isCapture, isPawnMove, moveSummary = '') {
     return;
   }
 
-  // Ability draft triggers every 10 personal moves
   if (playerMoves[moverColor] > 0 && playerMoves[moverColor] % 10 === 0) {
     updateUI();
     openAbilityModalForPlayer(moverColor, moveSummary);
@@ -2979,6 +3183,20 @@ function finalizeMove(moverColor, isCapture, isPawnMove, moveSummary = '') {
 function applyChosenAbilityForPlayer(player, card, priorLog = '') {
   const pName = player === 'w' ? whitePlayerName : blackPlayerName;
 
+  if (card.saveable) {
+    savedAbilities[player].add(card.id);
+    const abLog = `📦 ${pName} saved ability: ${card.icon} ${card.title} (use anytime from Saved Abilities)!`;
+    log(abLog);
+    pendingAbilityPlayer = null;
+    document.getElementById('cardModal').classList.remove('active');
+    updateUI();
+    broadcastCurrentGameState(priorLog ? `${priorLog} | ${abLog}` : abLog);
+    if (matchMode === 'ai' && turn === 'b' && !gameOver) {
+      scheduleBotTurn();
+    }
+    return;
+  }
+
   if (card.tempKey && card.tempDuration) {
     tempEffects[player][card.tempKey] = card.tempDuration;
   } else {
@@ -2990,34 +3208,6 @@ function applyChosenAbilityForPlayer(player, card, priorLog = '') {
   pendingAbilityPlayer = null;
   document.getElementById('cardModal').classList.remove('active');
 
-  if (card.requiresTarget === 'bastion_place') {
-    mode = 'bastion_place';
-    pendingAbilityLogContext = priorLog ? `${priorLog} | ${abLog}` : abLog;
-    document.getElementById('abilityPlacementStatus').textContent = 'Click any empty square (or your own non-King piece) to place your Bastion Queen.';
-    document.getElementById('abilityPlacementPanel').classList.add('active');
-    updateUI();
-    return;
-  }
-
-  if (card.requiresTarget === 'bastion_move') {
-    const existing = findBastionSquare(board, player);
-    if (!existing) {
-      log(`${pName} has no Bastion Queen yet — placed a new Bastion Queen instead!`);
-      mode = 'bastion_place';
-      pendingAbilityLogContext = priorLog ? `${priorLog} | ${abLog}` : abLog;
-      document.getElementById('abilityPlacementStatus').textContent = 'Select a square to deploy your Bastion Queen.';
-      document.getElementById('abilityPlacementPanel').classList.add('active');
-      updateUI();
-      return;
-    }
-    mode = 'bastion_move';
-    pendingAbilityLogContext = priorLog ? `${priorLog} | ${abLog}` : abLog;
-    document.getElementById('abilityPlacementStatus').textContent = 'Click any unoccupied square to move your Bastion Queen.';
-    document.getElementById('abilityPlacementPanel').classList.add('active');
-    updateUI();
-    return;
-  }
-
   updateUI();
   broadcastCurrentGameState(priorLog ? `${priorLog} | ${abLog}` : abLog);
   if (matchMode === 'ai' && turn === 'b' && !gameOver) {
@@ -3028,15 +3218,16 @@ function applyChosenAbilityForPlayer(player, card, priorLog = '') {
 function openAbilityModalForPlayer(player, priorLog = '') {
   pendingAbilityPlayer = player;
   const pName = player === 'w' ? whitePlayerName : blackPlayerName;
+  const hasOrSavedBastion = passives[player].has('bastion_queen') || savedAbilities[player].has('bastion_queen') || Boolean(findBastionSquare(board, player));
 
   const eligible = ABILITY_POOL.filter(ab => {
-    if (ab.id === 'bastion_knight_bishop' && !passives[player].has('bastion_queen') && !findBastionSquare(board, player)) {
+    if (ab.id === 'bastion_knight_bishop' && !hasOrSavedBastion) {
       return false;
     }
-    if (ab.id === 'bastion_relocate' && !passives[player].has('bastion_queen') && !findBastionSquare(board, player)) {
+    if (ab.id === 'bastion_relocate' && !hasOrSavedBastion) {
       return false;
     }
-    if (!ab.tempKey && passives[player].has(ab.id)) {
+    if (!ab.tempKey && (passives[player].has(ab.id) || savedAbilities[player].has(ab.id))) {
       return false;
     }
     return true;
