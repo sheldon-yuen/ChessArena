@@ -229,6 +229,7 @@
   .player-stat { text-align: center; flex: 1; }
   .player-stat h3 { font-size: 0.85rem; color: var(--muted); margin-bottom: 2px; }
   .player-stat .coins { font-size: 1.45rem; font-weight: 800; color: var(--accent); }
+  .player-stat .move-sub { font-size: 0.72rem; color: #cbd5e1; margin-top: 2px; }
   .active-passives {
     display: flex;
     flex-wrap: wrap;
@@ -334,10 +335,10 @@
     gap: 5px;
   }
 
-  /* Starting / Auth Screen */
-  .start-screen {
+  /* Starting / Auth & Lobby Screens */
+  .start-screen, .lobby-screen {
     width: 100%;
-    max-width: 520px;
+    max-width: 560px;
     background: var(--panel);
     border: 1px solid var(--panel-border);
     border-radius: 16px;
@@ -345,13 +346,15 @@
     box-shadow: 0 25px 60px rgba(0,0,0,0.75);
     margin-top: 20px;
   }
-  .start-screen h2 {
+  .lobby-screen { display: none; text-align: center; }
+  .lobby-screen.active { display: block; }
+  .start-screen h2, .lobby-screen h2 {
     text-align: center;
     color: var(--accent);
     margin-bottom: 6px;
     font-size: 1.5rem;
   }
-  .start-screen .subtitle {
+  .start-screen .subtitle, .lobby-screen .subtitle {
     text-align: center;
     color: var(--muted);
     font-size: 0.9rem;
@@ -381,7 +384,7 @@
     color: var(--muted);
     font-weight: 600;
   }
-  .form-group input {
+  .form-group input, .form-group select {
     background: #0b0e14;
     border: 1px solid #334155;
     color: var(--text);
@@ -390,7 +393,7 @@
     font-size: 0.95rem;
     outline: none;
   }
-  .form-group input:focus {
+  .form-group input:focus, .form-group select:focus {
     border-color: var(--accent);
   }
   .auth-error {
@@ -404,6 +407,61 @@
     display: none;
   }
   .auth-error.active { display: block; }
+
+  .play-hero-btn {
+    width: 100%;
+    padding: 16px;
+    font-size: 1.2rem;
+    font-weight: 800;
+    letter-spacing: 1px;
+    background: linear-gradient(135deg, #f59e0b, #ea580c);
+    color: #000;
+    border: none;
+    border-radius: 12px;
+    box-shadow: 0 10px 25px rgba(245, 158, 11, 0.35);
+    margin-bottom: 16px;
+  }
+  .play-hero-btn:hover {
+    background: linear-gradient(135deg, #fbbf24, #f59e0b);
+    color: #000;
+  }
+  .mode-grid {
+    display: none;
+    grid-template-columns: 1fr;
+    gap: 12px;
+    margin-top: 12px;
+    text-align: left;
+  }
+  .mode-grid.active { display: grid; }
+  .mode-card {
+    background: #0f131c;
+    border: 2px solid #2d3748;
+    border-radius: 12px;
+    padding: 14px 16px;
+    cursor: pointer;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .mode-card:hover {
+    border-color: var(--accent);
+    transform: translateY(-2px);
+    background: #161c2a;
+  }
+  .mode-card-icon { font-size: 2rem; }
+  .mode-card-title { font-weight: 800; font-size: 1rem; color: #fff; margin-bottom: 2px; }
+  .mode-card-desc { font-size: 0.82rem; color: var(--muted); }
+  .p2-setup, .ai-setup {
+    display: none;
+    background: #0b0e14;
+    border: 1px solid #334155;
+    padding: 14px;
+    border-radius: 10px;
+    margin-top: 12px;
+    text-align: left;
+  }
+  .p2-setup.active, .ai-setup.active { display: block; }
 
   /* Modals */
   .modal-overlay {
@@ -470,14 +528,15 @@
   <h1>⚔️ Chess Arena ⚔️</h1>
   <div class="player-badge" id="playerBadge" style="display:none;">
     <span id="playerLabel">Guest</span>
-    <button onclick="logoutToStartScreen()">Switch Mode</button>
+    <button id="lobbyBackBtn" style="display:none;" onclick="returnToLobby()">Change Mode</button>
+    <button onclick="logoutToStartScreen()">Sign Out</button>
   </div>
 </header>
 
 <!-- Starting Screen -->
 <div class="start-screen" id="startScreen">
   <h2>Enter the Arena</h2>
-  <p class="subtitle">Choose how you want to join Chess Arena</p>
+  <p class="subtitle">All usernames across accounts and active guests are strictly unique</p>
 
   <div class="auth-tabs">
     <button id="tab-create" class="active-tab" onclick="switchAuthTab('create')">Create Account</button>
@@ -487,20 +546,18 @@
 
   <div class="auth-error" id="authError"></div>
 
-  <!-- i. Create New Account -->
   <form id="form-create" onsubmit="handleCreateAccount(event)">
     <div class="form-group">
       <label for="reg-user">New Username</label>
-      <input type="text" id="reg-user" placeholder="Enter a username" required autocomplete="username">
+      <input type="text" id="reg-user" placeholder="Enter a unique username" required autocomplete="username">
     </div>
     <div class="form-group">
       <label for="reg-pass">Password</label>
       <input type="password" id="reg-pass" placeholder="Create a password" required autocomplete="new-password">
     </div>
-    <button type="submit" style="width:100%;padding:11px;background:var(--accent);color:#000;font-weight:800;">Create Account & Enter Arena</button>
+    <button type="submit" style="width:100%;padding:11px;background:var(--accent);color:#000;font-weight:800;">Create Account</button>
   </form>
 
-  <!-- ii. Sign In -->
   <form id="form-signin" style="display:none;" onsubmit="handleSignIn(event)">
     <div class="form-group">
       <label for="login-user">Username</label>
@@ -510,18 +567,75 @@
       <label for="login-pass">Password</label>
       <input type="password" id="login-pass" placeholder="Enter your password" required autocomplete="current-password">
     </div>
-    <button type="submit" style="width:100%;padding:11px;background:var(--accent);color:#000;font-weight:800;">Sign In & Enter Arena</button>
+    <button type="submit" style="width:100%;padding:11px;background:var(--accent);color:#000;font-weight:800;">Sign In</button>
   </form>
 
-  <!-- iii. Play as Guest (Session-only, wiped on tab close) -->
   <form id="form-guest" style="display:none;" onsubmit="handleGuestPlay(event)">
     <div class="form-group">
       <label for="guest-user">Guest Username</label>
-      <input type="text" id="guest-user" placeholder="Choose a temporary guest name" required>
+      <input type="text" id="guest-user" placeholder="Choose a unique temporary guest name" required>
     </div>
-    <p style="font-size:0.78rem;color:var(--muted);margin-bottom:14px;">Guest accounts exist only for this tab session and are removed when you close the tab.</p>
-    <button type="submit" style="width:100%;padding:11px;background:#2563eb;color:#fff;border-color:#3b82f6;font-weight:800;">Play as Guest</button>
+    <p style="font-size:0.78rem;color:var(--muted);margin-bottom:14px;">Guest names are reserved while this tab is open and deleted when you close the tab.</p>
+    <button type="submit" style="width:100%;padding:11px;background:#2563eb;color:#fff;border-color:#3b82f6;font-weight:800;">Continue as Guest</button>
   </form>
+</div>
+
+<!-- Lobby Screen -->
+<div class="lobby-screen" id="lobbyScreen">
+  <h2 id="lobbyWelcome">Welcome, Player!</h2>
+  <p class="subtitle">Ready to enter the battlefield</p>
+
+  <button class="play-hero-btn" id="playHeroBtn" onclick="revealModeOptions()">▶ PLAY</button>
+
+  <div class="mode-grid" id="modeGrid">
+    <div class="mode-card" onclick="toggleAiSetup()">
+      <div class="mode-card-icon">🤖</div>
+      <div>
+        <div class="mode-card-title">Play vs Computer</div>
+        <div class="mode-card-desc">Choose bot difficulty (150 to 1800 ELO) powered by <code>chessbot.html</code>.</div>
+      </div>
+    </div>
+
+    <div class="mode-card" onclick="toggleP2Setup()">
+      <div class="mode-card-icon">👥</div>
+      <div>
+        <div class="mode-card-title">Play vs Other Real Player</div>
+        <div class="mode-card-desc">Local 2-player match where Player 2 enters a unique username.</div>
+      </div>
+    </div>
+
+    <div class="mode-card" onclick="startMatchWithMode('self')">
+      <div class="mode-card-icon">🪞</div>
+      <div>
+        <div class="mode-card-title">Play Against Himself</div>
+        <div class="mode-card-desc">Control both White and Black sides yourself to test strategies and combos.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bot Difficulty Setup -->
+  <div class="ai-setup" id="aiSetup">
+    <div class="form-group">
+      <label for="bot-difficulty">Select Computer ELO Difficulty</label>
+      <select id="bot-difficulty">
+        <option value="beginner">Beginner — 150 ELO</option>
+        <option value="intermediate">Intermediate — 800 ELO</option>
+        <option value="advanced">Advanced — 1200 ELO</option>
+        <option value="master">Master — 1800 ELO</option>
+      </select>
+    </div>
+    <button onclick="confirmBotMatch()" style="width:100%;padding:10px;background:var(--accent);color:#000;font-weight:800;">Start Match vs Bot</button>
+  </div>
+
+  <!-- Player 2 Name Setup -->
+  <div class="p2-setup" id="p2Setup">
+    <div class="auth-error" id="p2Error"></div>
+    <div class="form-group">
+      <label for="p2-user">Player 2 (Black) Username</label>
+      <input type="text" id="p2-user" placeholder="Enter a unique username for Player 2">
+    </div>
+    <button onclick="confirmRealPlayerMatch()" style="width:100%;padding:10px;background:var(--accent);color:#000;font-weight:800;">Start 2-Player Match</button>
+  </div>
 </div>
 
 <!-- Main Game -->
@@ -537,19 +651,21 @@
       <div class="progress-bar-bg">
         <div class="progress-bar-fill" id="abilityProgress" style="width: 0%;"></div>
       </div>
-      <div style="font-size:0.75rem;color:var(--muted);margin-top:4px;" id="abilityCountdown">5 moves until Permanent Ability Draft</div>
+      <div style="font-size:0.75rem;color:var(--muted);margin-top:4px;" id="abilityCountdown">5 personal moves until Ability Draft</div>
     </div>
 
     <div class="stats-box">
       <div class="player-stat">
-        <h3>⚪ White Coins</h3>
+        <h3 id="whiteNameLabel">⚪ White</h3>
         <div class="coins" id="coins-w">10</div>
+        <div class="move-sub" id="moves-w">Moves: 0 (5 to card)</div>
         <div class="active-passives" id="passives-w"></div>
       </div>
       <div style="width:1px;background:#262f40;margin:0 8px;"></div>
       <div class="player-stat">
-        <h3>⚫ Black Coins</h3>
+        <h3 id="blackNameLabel">⚫ Black</h3>
         <div class="coins" id="coins-b">10</div>
+        <div class="move-sub" id="moves-b">Moves: 0 (5 to card)</div>
         <div class="active-passives" id="passives-b"></div>
       </div>
     </div>
@@ -557,13 +673,12 @@
     <div>
       <div class="section-title">Tactical Commands</div>
       <div class="cmd-grid">
-        <button class="btn-king" id="kingSpawnBtn" onclick="activateKingSpawn()">👑 Pawn (Every 10)</button>
+        <button class="btn-king" id="kingSpawnBtn" onclick="activateKingSpawn()">👑 Pawn (Ready)</button>
         <button class="btn-merge" id="mergeBtn" onclick="activateMergeMode()">🔮 Merge</button>
         <button class="btn-split" id="splitBtn" onclick="activateSplitMode()">⚖️ Trade</button>
       </div>
     </div>
 
-    <!-- Merge UI -->
     <div class="sub-panel" id="mergePanel" style="border-color:#6b21a8;">
       <div style="font-size:0.84rem;font-weight:bold;color:#e9d5ff;" id="mergeStatus">Select 2+ friendly pieces to fuse</div>
       <div style="font-size:0.75rem;color:var(--muted);">Values: Pawn=1, Knight/Bishop=3, Rook=5, Queen=9</div>
@@ -573,7 +688,6 @@
       </div>
     </div>
 
-    <!-- Trade Down / Split UI -->
     <div class="sub-panel" id="splitPanel" style="border-color:#0f766e;">
       <div style="font-size:0.84rem;font-weight:bold;color:#99f6e4;" id="splitStatus">Click a friendly Knight, Bishop, Rook, or Queen to trade</div>
       <div id="splitOptions" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
@@ -597,7 +711,7 @@
       <div class="log-box" id="logBox"></div>
     </div>
 
-    <button onclick="initGame()" style="background:#1e293b;">🔄 Reset Arena</button>
+    <button onclick="initGame()" style="background:#1e293b;">🔄 Reset Match</button>
   </div>
 </div>
 
@@ -614,7 +728,7 @@
 <div class="modal-overlay" id="cardModal">
   <div class="modal">
     <h2 id="cardModalTitle">Choose a Permanent Arena Ability</h2>
-    <p id="cardModalSubtitle">5 moves elapsed! Select 1 permanent rule modifier for the rest of this match.</p>
+    <p id="cardModalSubtitle">5 personal moves reached! Select 1 permanent rule modifier for the rest of this match.</p>
     <div class="cards-container" id="cardsContainer"></div>
   </div>
 </div>
@@ -628,13 +742,230 @@
   </div>
 </div>
 
+<!-- Hidden iframe bridge to load chessbot.html cleanly without rendering its test UI -->
+<iframe id="botBridgeFrame" src="chessbot.html" style="display:none;" onload="onBotFrameLoaded()"></iframe>
+
 <script>
 // ============================================================================
-// ACCOUNT & GUEST SESSION SYSTEM
+// BOT BRIDGE TO chessbot.html (window.ChessArenaBot)
 // ============================================================================
-const STORAGE_ACCOUNTS_KEY = 'chess_arena_registered_accounts_v1';
-const SESSION_GUEST_KEY = 'chess_arena_session_guest_v1';
+let ChessArenaBot = null;
+let selectedBotLevel = 'beginner';
+let botTurnTimer = null;
+
+function syncBotBridge() {
+  const frame = document.getElementById('botBridgeFrame');
+  if (frame && frame.contentWindow && frame.contentWindow.ChessArenaBot) {
+    ChessArenaBot = frame.contentWindow.ChessArenaBot;
+    ChessArenaBot.setDifficulty(selectedBotLevel);
+  }
+}
+
+function onBotFrameLoaded() {
+  syncBotBridge();
+  if (matchMode === 'ai' && turn === 'b' && !gameOver && !pendingAbilityPlayer && !pendingPromotion) {
+    scheduleBotTurn();
+  }
+}
+
+// Fallback local bot engine if chessbot.html is not loaded yet or opened via file:// without iframe access
+const FALLBACK_BOT = {
+  eloByLevel: { beginner: 150, intermediate: 800, advanced: 1200, master: 1800 },
+  labelByLevel: { beginner: 'Beginner', intermediate: 'Intermediate', advanced: 'Advanced', master: 'Master' },
+  setDifficulty(lvl) {
+    selectedBotLevel = lvl;
+    return { id: lvl, label: this.labelByLevel[lvl] || lvl, elo: this.eloByLevel[lvl] || 150 };
+  },
+  getProfile() {
+    return { id: selectedBotLevel, label: this.labelByLevel[selectedBotLevel] || selectedBotLevel, elo: this.eloByLevel[selectedBotLevel] || 150 };
+  },
+  chooseAbilityCard(cards) {
+    if (!cards || !cards.length) return null;
+    if (selectedBotLevel === 'beginner') return cards[Math.floor(Math.random() * cards.length)];
+    const order = ['rook_artillery', 'bounty_master', 'sniper_bishop', 'royal_citadel', 'vanguard_pawn'];
+    for (const id of order) {
+      const f = cards.find(c => c.id === id);
+      if (f) return f;
+    }
+    return cards[0];
+  },
+  chooseTurnAction(ctx) {
+    const color = ctx.color || 'b';
+    const myCoins = (ctx.coins && ctx.coins[color]) || 0;
+    const elo = this.eloByLevel[selectedBotLevel] || 150;
+
+    if (Array.isArray(ctx.spawnZones) && ctx.spawnZones.length > 0 && (elo >= 800 || Math.random() < 0.35)) {
+      const spot = ctx.spawnZones[Math.floor(Math.random() * ctx.spawnZones.length)];
+      return { kind: 'spawn', r: spot.r, c: spot.c };
+    }
+
+    if (Array.isArray(ctx.buyZones) && ctx.buyZones.length > 0 && elo >= 800 && Math.random() < 0.65) {
+      const candidates = [
+        { type: 'q', cost: 9, minElo: 1200 },
+        { type: 'r', cost: 5, minElo: 800 },
+        { type: 'n', cost: 3, minElo: 800 },
+        { type: 'p', cost: 1, minElo: 800 }
+      ];
+      for (const c of candidates) {
+        if (elo >= c.minElo && myCoins >= c.cost) {
+          const spot = ctx.buyZones[Math.floor(Math.random() * ctx.buyZones.length)];
+          return { kind: 'buy', type: c.type, cost: c.cost, r: spot.r, c: spot.c };
+        }
+      }
+    }
+
+    const candidates = [];
+    const valMap = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const piece = ctx.board[r][c];
+        if (!piece || piece.color !== color) continue;
+        const legal = getStrictLegalMoves(ctx.board, r, c, piece);
+        for (const m of legal) {
+          const target = ctx.board[m.r][m.c];
+          let score = target ? (valMap[target.type] || 1) * 100 : 0;
+          if (elo < 500) {
+            score = Math.random() * 120;
+          } else {
+            score += Math.random() * (elo < 1200 ? 25 : 5);
+          }
+          candidates.push({ fromR: r, fromC: c, move: { ...m, promotion: 'q' }, score });
+        }
+      }
+    }
+
+    if (!candidates.length) return null;
+    candidates.sort((a, z) => z.score - a.score);
+    return { kind: 'move', fromR: candidates[0].fromR, fromC: candidates[0].fromC, move: candidates[0].move };
+  }
+};
+
+function activeBot() {
+  syncBotBridge();
+  return ChessArenaBot || FALLBACK_BOT;
+}
+
+function getSafeSpawnCandidatesForColor(color) {
+  if (!canPlayerSpawnNow(color)) return [];
+  const kPos = findKingOnBoard(board, color);
+  if (!kPos) return [];
+  const spawnType = passives[color].has('royal_citadel') ? 'n' : 'p';
+  const list = [];
+  for (let dr = -2; dr <= 2; dr++) {
+    for (let dc = -2; dc <= 2; dc++) {
+      const nr = kPos.r + dr;
+      const nc = kPos.c + dc;
+      if (inBounds(nr, nc) && !board[nr][nc]) {
+        const sim = cloneBoard(board);
+        sim[nr][nc] = { type: spawnType, color };
+        if (isPlacementSafeFromCheckAndStalemate(sim, color)) {
+          list.push({ r: nr, c: nc });
+        }
+      }
+    }
+  }
+  return list;
+}
+
+function getSafeBuyCandidatesForColor(color, type) {
+  const allowedRows = color === 'w' ? [6, 7] : [0, 1];
+  const list = [];
+  for (const r of allowedRows) {
+    for (let c = 0; c < 8; c++) {
+      if (!board[r][c]) {
+        const sim = cloneBoard(board);
+        sim[r][c] = { type, color };
+        if (isPlacementSafeFromCheckAndStalemate(sim, color)) {
+          list.push({ r, c });
+        }
+      }
+    }
+  }
+  return list;
+}
+
+function scheduleBotTurn() {
+  if (botTurnTimer) clearTimeout(botTurnTimer);
+  botTurnTimer = setTimeout(() => {
+    runBotTurnNow();
+  }, 320);
+}
+
+function runBotTurnNow() {
+  if (gameOver || matchMode !== 'ai' || turn !== 'b' || pendingAbilityPlayer || pendingPromotion) return;
+  const bot = activeBot();
+  const spawnZones = getSafeSpawnCandidatesForColor('b');
+  const buyZones = getSafeBuyCandidatesForColor('b', 'n');
+
+  const action = bot.chooseTurnAction({
+    board: cloneBoard(board),
+    color: 'b',
+    coins: { ...coins },
+    passives: { w: new Set(passives.w), b: new Set(passives.b) },
+    enPassantTarget: enPassantTarget ? { ...enPassantTarget } : null,
+    castlingRights: {
+      w: { ...castlingRights.w },
+      b: { ...castlingRights.b }
+    },
+    spawnZones,
+    buyZones
+  });
+
+  if (!action) return;
+
+  if (action.kind === 'spawn') {
+    const spawnType = passives.b.has('royal_citadel') ? 'n' : 'p';
+    board[action.r][action.c] = { type: spawnType, color: 'b' };
+    lastKingSpawnPlayerMove.b = playerMoves.b;
+    enPassantTarget = null;
+    log(`${blackPlayerName} spawned a ${PIECE_NAMES[spawnType]}!`);
+    updateUI();
+    scheduleBotTurn();
+    return;
+  }
+
+  if (action.kind === 'buy') {
+    const spots = getSafeBuyCandidatesForColor('b', action.type);
+    const chosenSpot = spots.find(s => s.r === action.r && s.c === action.c) || spots[0];
+    if (chosenSpot && coins.b >= action.cost) {
+      coins.b -= action.cost;
+      board[chosenSpot.r][chosenSpot.c] = { type: action.type, color: 'b' };
+      enPassantTarget = null;
+      log(`${blackPlayerName} bought a ${PIECE_NAMES[action.type]} for ${action.cost} coins.`);
+      updateUI();
+      scheduleBotTurn();
+      return;
+    }
+  }
+
+  if (action.kind === 'move') {
+    const piece = board[action.fromR] && board[action.fromR][action.fromC];
+    if (!piece || piece.color !== 'b') return;
+    const legal = getStrictLegalMoves(board, action.fromR, action.fromC, piece);
+    const matched = legal.find(m => m.r === action.move.r && m.c === action.move.c);
+    if (!matched) return;
+    if (action.move.promotion) {
+      matched.promotion = action.move.promotion;
+    }
+    executeMove(action.fromR, action.fromC, matched);
+  }
+}
+
+// ============================================================================
+// STRICTLY UNIQUE USERNAME REGISTRY & LOBBY ROUTING
+// ============================================================================
+const STORAGE_ACCOUNTS_KEY = 'chess_arena_registered_accounts_v2';
+const STORAGE_ACTIVE_GUESTS_KEY = 'chess_arena_active_guests_v2';
+const SESSION_USER_KEY = 'chess_arena_tab_user_v2';
+
 let currentSessionUser = null;
+let matchMode = 'self'; // 'ai', 'pvp', 'self'
+let whitePlayerName = 'White';
+let blackPlayerName = 'Black';
+
+function normalizeName(name) {
+  return name.trim().toLowerCase();
+}
 
 function getRegisteredAccounts() {
   try {
@@ -647,6 +978,73 @@ function getRegisteredAccounts() {
 function saveRegisteredAccounts(accounts) {
   localStorage.setItem(STORAGE_ACCOUNTS_KEY, JSON.stringify(accounts));
 }
+
+function getActiveGuests() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_ACTIVE_GUESTS_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+function saveActiveGuests(guests) {
+  localStorage.setItem(STORAGE_ACTIVE_GUESTS_KEY, JSON.stringify(guests));
+}
+
+function isUsernameTaken(rawName) {
+  const norm = normalizeName(rawName);
+  if (!norm) return true;
+
+  const accounts = getRegisteredAccounts();
+  for (const key of Object.keys(accounts)) {
+    if (normalizeName(key) === norm) return true;
+  }
+
+  const guests = getActiveGuests();
+  for (const key of Object.keys(guests)) {
+    if (normalizeName(key) === norm) return true;
+  }
+
+  return false;
+}
+
+function findAccountExactKey(rawName) {
+  const norm = normalizeName(rawName);
+  const accounts = getRegisteredAccounts();
+  for (const key of Object.keys(accounts)) {
+    if (normalizeName(key) === norm) return key;
+  }
+  return null;
+}
+
+function registerGuestName(rawName) {
+  const guests = getActiveGuests();
+  guests[rawName.trim()] = { createdAt: Date.now() };
+  saveActiveGuests(guests);
+}
+
+function releaseGuestName(rawName) {
+  if (!rawName) return;
+  const norm = normalizeName(rawName);
+  const guests = getActiveGuests();
+  let changed = false;
+  for (const key of Object.keys(guests)) {
+    if (normalizeName(key) === norm) {
+      delete guests[key];
+      changed = true;
+    }
+  }
+  if (changed) saveActiveGuests(guests);
+}
+
+window.addEventListener('beforeunload', () => {
+  if (currentSessionUser && currentSessionUser.isGuest) {
+    releaseGuestName(currentSessionUser.username);
+  }
+  if (window._p2GuestName) {
+    releaseGuestName(window._p2GuestName);
+  }
+});
 
 function showAuthError(msg) {
   const el = document.getElementById('authError');
@@ -679,16 +1077,16 @@ function handleCreateAccount(e) {
     return;
   }
 
-  const accounts = getRegisteredAccounts();
-  if (accounts[username]) {
-    showAuthError('That username is already registered. Please sign in or pick another name.');
+  if (isUsernameTaken(username)) {
+    showAuthError('invalid username, already taken');
     return;
   }
 
+  const accounts = getRegisteredAccounts();
   accounts[username] = { password };
   saveRegisteredAccounts(accounts);
-  sessionStorage.removeItem(SESSION_GUEST_KEY);
-  enterGameWithUser(username, 'Registered Account');
+
+  enterLobby({ username, roleLabel: 'Account', isGuest: false });
 }
 
 function handleSignIn(e) {
@@ -697,43 +1095,139 @@ function handleSignIn(e) {
   const username = document.getElementById('login-user').value.trim();
   const password = document.getElementById('login-pass').value;
 
+  const exactKey = findAccountExactKey(username);
   const accounts = getRegisteredAccounts();
-  if (!accounts[username] || accounts[username].password !== password) {
+  if (!exactKey || accounts[exactKey].password !== password) {
     showAuthError('Invalid username or password.');
     return;
   }
 
-  sessionStorage.removeItem(SESSION_GUEST_KEY);
-  enterGameWithUser(username, 'Registered Account');
+  enterLobby({ username: exactKey, roleLabel: 'Account', isGuest: false });
 }
 
 function handleGuestPlay(e) {
   e.preventDefault();
   clearAuthError();
   const guestName = document.getElementById('guest-user').value.trim();
+
   if (!guestName) {
     showAuthError('Please enter a guest username.');
     return;
   }
 
-  // sessionStorage automatically clears when the tab is closed
-  sessionStorage.setItem(SESSION_GUEST_KEY, guestName);
-  enterGameWithUser(guestName, 'Guest (Tab Session)');
+  if (isUsernameTaken(guestName)) {
+    showAuthError('invalid username, already taken');
+    return;
+  }
+
+  registerGuestName(guestName);
+  enterLobby({ username: guestName, roleLabel: 'Guest', isGuest: true });
 }
 
-function enterGameWithUser(username, roleLabel) {
-  currentSessionUser = { username, roleLabel };
+function enterLobby(userObj) {
+  if (botTurnTimer) clearTimeout(botTurnTimer);
+  currentSessionUser = userObj;
+  sessionStorage.setItem(SESSION_USER_KEY, JSON.stringify(userObj));
+
   document.getElementById('startScreen').style.display = 'none';
-  document.getElementById('gameContainer').classList.add('active');
+  document.getElementById('gameContainer').classList.remove('active');
+  document.getElementById('lobbyScreen').classList.add('active');
+  document.getElementById('modeGrid').classList.remove('active');
+  document.getElementById('aiSetup').classList.remove('active');
+  document.getElementById('p2Setup').classList.remove('active');
+  document.getElementById('lobbyWelcome').textContent = `Welcome, ${userObj.username}!`;
+
   document.getElementById('playerBadge').style.display = 'flex';
-  document.getElementById('playerLabel').textContent = `${roleLabel}: ${username}`;
+  document.getElementById('playerLabel').textContent = `${userObj.roleLabel}: ${userObj.username}`;
+  document.getElementById('lobbyBackBtn').style.display = 'none';
+}
+
+function revealModeOptions() {
+  document.getElementById('modeGrid').classList.add('active');
+}
+
+function toggleAiSetup() {
+  document.getElementById('p2Setup').classList.remove('active');
+  document.getElementById('aiSetup').classList.toggle('active');
+}
+
+function confirmBotMatch() {
+  const lvl = document.getElementById('bot-difficulty').value;
+  selectedBotLevel = lvl;
+  const prof = activeBot().setDifficulty(lvl);
+  startMatchWithMode('ai', '', `Bot (${prof.label} ${prof.elo} ELO)`);
+}
+
+function toggleP2Setup() {
+  document.getElementById('aiSetup').classList.remove('active');
+  const box = document.getElementById('p2Setup');
+  const err = document.getElementById('p2Error');
+  err.classList.remove('active');
+  box.classList.toggle('active');
+}
+
+function confirmRealPlayerMatch() {
+  const p2Input = document.getElementById('p2-user').value.trim();
+  const err = document.getElementById('p2Error');
+  err.classList.remove('active');
+
+  if (!p2Input) {
+    err.textContent = 'Please enter a username for Player 2.';
+    err.classList.add('active');
+    return;
+  }
+
+  if (normalizeName(p2Input) === normalizeName(currentSessionUser.username) || isUsernameTaken(p2Input)) {
+    err.textContent = 'invalid username, already taken';
+    err.classList.add('active');
+    return;
+  }
+
+  registerGuestName(p2Input);
+  window._p2GuestName = p2Input;
+  startMatchWithMode('pvp', p2Input);
+}
+
+function startMatchWithMode(selectedMode, p2Name = '', botLabel = 'Computer (AI)') {
+  matchMode = selectedMode;
+  whitePlayerName = currentSessionUser.username;
+
+  if (selectedMode === 'ai') {
+    blackPlayerName = botLabel;
+  } else if (selectedMode === 'pvp') {
+    blackPlayerName = p2Name;
+  } else {
+    blackPlayerName = `${currentSessionUser.username} (Self)`;
+  }
+
+  document.getElementById('lobbyScreen').classList.remove('active');
+  document.getElementById('gameContainer').classList.add('active');
+  document.getElementById('lobbyBackBtn').style.display = 'inline-block';
   initGame();
 }
 
+function returnToLobby() {
+  if (window._p2GuestName) {
+    releaseGuestName(window._p2GuestName);
+    window._p2GuestName = null;
+  }
+  enterLobby(currentSessionUser);
+}
+
 function logoutToStartScreen() {
-  sessionStorage.removeItem(SESSION_GUEST_KEY);
+  if (botTurnTimer) clearTimeout(botTurnTimer);
+  if (currentSessionUser && currentSessionUser.isGuest) {
+    releaseGuestName(currentSessionUser.username);
+  }
+  if (window._p2GuestName) {
+    releaseGuestName(window._p2GuestName);
+    window._p2GuestName = null;
+  }
+  sessionStorage.removeItem(SESSION_USER_KEY);
   currentSessionUser = null;
+
   document.getElementById('gameContainer').classList.remove('active');
+  document.getElementById('lobbyScreen').classList.remove('active');
   document.getElementById('playerBadge').style.display = 'none';
   document.getElementById('startScreen').style.display = 'block';
   document.getElementById('reg-user').value = '';
@@ -741,6 +1235,7 @@ function logoutToStartScreen() {
   document.getElementById('login-user').value = '';
   document.getElementById('login-pass').value = '';
   document.getElementById('guest-user').value = '';
+  document.getElementById('p2-user').value = '';
 }
 
 // ============================================================================
@@ -754,7 +1249,6 @@ const PIECE_SYMBOLS = {
 const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 10 };
 const PIECE_NAMES = { p: 'Pawn', n: 'Knight', b: 'Bishop', r: 'Rook', q: 'Queen', k: 'King' };
 
-// Abilities that disable piece movement have been removed.
 const PERMANENT_ABILITIES = [
   {
     id: 'rook_artillery',
@@ -795,30 +1289,29 @@ const PERMANENT_ABILITIES = [
 
 let board = [];
 let turn = 'w';
-let totalMoves = 0;
+let playerMoves = { w: 0, b: 0 };
 let coins = { w: 10, b: 10 };
 let selectedSquare = null;
 let validMoves = [];
-let mode = 'move'; // 'move', 'buy', 'king_spawn', 'merge_select', 'merge_place', 'split_select', 'split_place'
+let mode = 'move';
 let pendingBuy = null;
-let lastKingSpawnMove = { w: -10, b: -10 }; // Can spawn a pawn every 10 moves per player
+let lastKingSpawnPlayerMove = { w: -10, b: -10 };
 let mergeSelection = [];
 let pendingMergeResult = null;
 let splitSource = null;
 let pendingSplitQueue = [];
 let passives = { w: new Set(), b: new Set() };
-let cardQueue = [];
+let pendingAbilityPlayer = null;
 let gameOver = false;
 
-// Full Chess State: castling rights, en passant target, halfmove clock for 50-move rule, position history for threefold repetition
 let castlingRights = {
   w: { kingSide: true, queenSide: true },
   b: { kingSide: true, queenSide: true }
 };
-let enPassantTarget = null; // { r, c } square a pawn can capture into en passant
+let enPassantTarget = null;
 let halfmoveClock = 0;
 let positionHistory = {};
-let pendingPromotion = null; // { fromR, fromC, toR, toC, attacker, defender, isRangedAttack }
+let pendingPromotion = null;
 
 function log(msg) {
   const box = document.getElementById('logBox');
@@ -832,16 +1325,17 @@ function cloneBoard(b) {
 }
 
 function canPlayerSpawnNow(color) {
-  return totalMoves - lastKingSpawnMove[color] >= 10;
+  return playerMoves[color] - lastKingSpawnPlayerMove[color] >= 10;
 }
 
 function getMovesUntilNextSpawn(color) {
-  const diff = totalMoves - lastKingSpawnMove[color];
+  const diff = playerMoves[color] - lastKingSpawnPlayerMove[color];
   if (diff >= 10) return 0;
   return 10 - diff;
 }
 
 function initGame() {
+  if (botTurnTimer) clearTimeout(botTurnTimer);
   document.getElementById('gameOverModal').classList.remove('active');
   document.getElementById('cardModal').classList.remove('active');
   document.getElementById('promoteModal').classList.remove('active');
@@ -857,19 +1351,19 @@ function initGame() {
   }
 
   turn = 'w';
-  totalMoves = 0;
+  playerMoves = { w: 0, b: 0 };
   coins = { w: 10, b: 10 };
   selectedSquare = null;
   validMoves = [];
   mode = 'move';
   pendingBuy = null;
-  lastKingSpawnMove = { w: -10, b: -10 };
+  lastKingSpawnPlayerMove = { w: -10, b: -10 };
   mergeSelection = [];
   pendingMergeResult = null;
   splitSource = null;
   pendingSplitQueue = [];
   passives = { w: new Set(), b: new Set() };
-  cardQueue = [];
+  pendingAbilityPlayer = null;
   gameOver = false;
   pendingPromotion = null;
 
@@ -882,10 +1376,12 @@ function initGame() {
   positionHistory = {};
   recordPosition(board, turn, castlingRights, enPassantTarget);
 
+  document.getElementById('whiteNameLabel').textContent = `⚪ ${whitePlayerName}`;
+  document.getElementById('blackNameLabel').textContent = `⚫ ${blackPlayerName}`;
   document.getElementById('mergePanel').classList.remove('active');
   document.getElementById('splitPanel').classList.remove('active');
   document.getElementById('logBox').innerHTML = '';
-  log('Match started! Full Chess rules (castling, en passant, promotion, check, checkmate, stalemate, 50-move & repetition draws) enabled.');
+  log(`Match started: ${whitePlayerName} (White) vs ${blackPlayerName} (Black)!`);
   updateUI();
 }
 
@@ -906,12 +1402,19 @@ function updateUI() {
   document.getElementById('coins-w').textContent = coins.w;
   document.getElementById('coins-b').textContent = coins.b;
 
-  const roundNum = Math.floor(totalMoves / 2) + 1;
-  const movesUntilDraft = 5 - (totalMoves % 5);
-  const pct = ((totalMoves % 5) / 5) * 100;
+  const wRem = 5 - (playerMoves.w % 5);
+  const bRem = 5 - (playerMoves.b % 5);
+  document.getElementById('moves-w').textContent = `Moves: ${playerMoves.w} (${wRem === 5 ? 5 : wRem} to card)`;
+  document.getElementById('moves-b').textContent = `Moves: ${playerMoves.b} (${bRem === 5 ? 5 : bRem} to card)`;
+
+  const activeMoves = playerMoves[turn];
+  const movesUntilDraft = 5 - (activeMoves % 5);
+  const pct = ((activeMoves % 5) / 5) * 100;
+  const roundNum = Math.max(playerMoves.w, playerMoves.b) + 1;
+  const activeName = turn === 'w' ? whitePlayerName : blackPlayerName;
 
   const banner = document.getElementById('turnBanner');
-  document.getElementById('turnText').textContent = `Round ${roundNum} (Move ${totalMoves + 1}) • ${turn === 'w' ? "White's" : "Black's"} Turn`;
+  document.getElementById('turnText').textContent = `Round ${roundNum} • ${activeName}'s Turn (Move #${activeMoves + 1})`;
   banner.className = `turn-banner turn-${turn}`;
 
   const inCheck = isKingInCheck(board, turn);
@@ -923,12 +1426,13 @@ function updateUI() {
   }
 
   document.getElementById('abilityProgress').style.width = `${pct}%`;
-  document.getElementById('abilityCountdown').textContent = `${movesUntilDraft} move${movesUntilDraft === 1 ? '' : 's'} until Permanent Ability Draft`;
+  document.getElementById('abilityCountdown').textContent = `${movesUntilDraft} ${activeName} move${movesUntilDraft === 1 ? '' : 's'} until Ability Draft`;
 
+  const isBotThinkingTurn = matchMode === 'ai' && turn === 'b';
   const canSpawn = canPlayerSpawnNow(turn);
   const remSpawnMoves = getMovesUntilNextSpawn(turn);
   const spawnBtn = document.getElementById('kingSpawnBtn');
-  spawnBtn.disabled = !canSpawn || gameOver;
+  spawnBtn.disabled = !canSpawn || gameOver || isBotThinkingTurn;
   const unitLabel = passives[turn].has('royal_citadel') ? 'Knight' : 'Pawn';
   spawnBtn.textContent = canSpawn
     ? `👑 ${unitLabel} (Ready)`
@@ -1017,10 +1521,6 @@ function renderBoard() {
     }
   }
 }
-
-// ============================================================================
-// CHESS LEGALITY, CASTLING, EN PASSANT, CHECK, CHECKMATE & STALEMATE
-// ============================================================================
 
 function canCaptureTarget(attacker, defender) {
   if (!defender || defender.color === attacker.color) return false;
@@ -1125,18 +1625,15 @@ function getPseudoMovesForBoard(b, r, c, piece, epTarget = enPassantTarget, incl
       }
     }
 
-    // Castling
     if (includeCastling && rights && rights[color]) {
       const homeRow = color === 'w' ? 7 : 0;
       if (r === homeRow && c === 4 && !isSquareAttackedBy(b, homeRow, 4, enemy)) {
-        // King-side (O-O)
         const rookKS = b[homeRow][7];
         if (rights[color].kingSide && rookKS && rookKS.type === 'r' && rookKS.color === color &&
             !b[homeRow][5] && !b[homeRow][6] &&
             !isSquareAttackedBy(b, homeRow, 5, enemy) && !isSquareAttackedBy(b, homeRow, 6, enemy)) {
           moves.push({ r: homeRow, c: 6, ranged: false, castle: 'kingSide', rookFromC: 7, rookToC: 5 });
         }
-        // Queen-side (O-O-O)
         const rookQS = b[homeRow][0];
         if (rights[color].queenSide && rookQS && rookQS.type === 'r' && rookQS.color === color &&
             !b[homeRow][1] && !b[homeRow][2] && !b[homeRow][3] &&
@@ -1198,7 +1695,7 @@ function simulateMoveOnBoard(b, fromR, fromC, move) {
       sim[homeRow][move.rookFromC] = null;
     }
     if (attacker.type === 'p' && (move.r === 0 || move.r === 7)) {
-      sim[move.r][move.c].type = 'q';
+      sim[move.r][move.c].type = move.promotion || 'q';
     }
   }
   return sim;
@@ -1237,14 +1734,14 @@ function isInsufficientMaterial(b) {
     }
   }
   const nonKings = pieces.filter(p => p.type !== 'k');
-  if (nonKings.length === 0) return true; // K vs K
+  if (nonKings.length === 0) return true;
   if (nonKings.length === 1 && (nonKings[0].type === 'n' || nonKings[0].type === 'b')) {
-    return true; // K+N vs K or K+B vs K
+    return true;
   }
   if (nonKings.length === 2 && nonKings[0].type === 'b' && nonKings[1].type === 'b') {
     const sqColor1 = (nonKings[0].r + nonKings[0].c) % 2;
     const sqColor2 = (nonKings[1].r + nonKings[1].c) % 2;
-    if (sqColor1 === sqColor2) return true; // Same-color bishops
+    if (sqColor1 === sqColor2) return true;
   }
   return false;
 }
@@ -1264,13 +1761,13 @@ function evaluateBoardEndState(nextPlayerColor) {
 
   if (!canMove) {
     if (inCheck) {
-      const winner = nextPlayerColor === 'w' ? 'Black' : 'White';
+      const winner = nextPlayerColor === 'w' ? blackPlayerName : whitePlayerName;
       log(`👑 CHECKMATE! ${winner} wins the match!`);
-      endGame(`${winner} Wins by Checkmate!`, `Checkmate achieved on Move ${totalMoves}!`);
+      endGame(`${winner} Wins by Checkmate!`, `Checkmate achieved on White Move ${playerMoves.w} / Black Move ${playerMoves.b}!`);
       return true;
     } else {
       log(`🤝 STALEMATE! Game drawn.`);
-      endGame(`Draw by Stalemate!`, `${nextPlayerColor === 'w' ? 'White' : 'Black'} has no legal moves.`);
+      endGame(`Draw by Stalemate!`, `${nextPlayerColor === 'w' ? whitePlayerName : blackPlayerName} has no legal moves.`);
       return true;
     }
   }
@@ -1295,50 +1792,18 @@ function evaluateBoardEndState(nextPlayerColor) {
   }
 
   if (inCheck) {
-    log(`⚠️ CHECK on ${nextPlayerColor === 'w' ? 'White' : 'Black'}!`);
+    log(`⚠️ CHECK on ${nextPlayerColor === 'w' ? whitePlayerName : blackPlayerName}!`);
   }
   return false;
 }
-
-// ============================================================================
-// TACTICAL PLACEMENT ZONES (SAFE PLACEMENT ONLY)
-// ============================================================================
 
 function getHighlightedZones() {
   const squares = [];
 
   if (mode === 'king_spawn') {
-    if (!canPlayerSpawnNow(turn)) return squares;
-    const kingPos = findKingOnBoard(board, turn);
-    if (!kingPos) return squares;
-    const spawnType = passives[turn].has('royal_citadel') ? 'n' : 'p';
-
-    for (let dr = -2; dr <= 2; dr++) {
-      for (let dc = -2; dc <= 2; dc++) {
-        const nr = kingPos.r + dr;
-        const nc = kingPos.c + dc;
-        if (inBounds(nr, nc) && !board[nr][nc]) {
-          const sim = cloneBoard(board);
-          sim[nr][nc] = { type: spawnType, color: turn };
-          if (isPlacementSafeFromCheckAndStalemate(sim, turn)) {
-            squares.push({ r: nr, c: nc });
-          }
-        }
-      }
-    }
+    return getSafeSpawnCandidatesForColor(turn);
   } else if (mode === 'buy' && pendingBuy) {
-    const allowedRows = turn === 'w' ? [6, 7] : [0, 1];
-    for (const r of allowedRows) {
-      for (let c = 0; c < 8; c++) {
-        if (!board[r][c]) {
-          const sim = cloneBoard(board);
-          sim[r][c] = { type: pendingBuy.type, color: turn };
-          if (isPlacementSafeFromCheckAndStalemate(sim, turn)) {
-            squares.push({ r, c });
-          }
-        }
-      }
-    }
+    return getSafeBuyCandidatesForColor(turn, pendingBuy.type);
   } else if (mode === 'merge_place') {
     mergeSelection.forEach(item => {
       const sim = cloneBoard(board);
@@ -1374,12 +1839,8 @@ function getHighlightedZones() {
   return squares;
 }
 
-// ============================================================================
-// TACTICAL COMMANDS: KING SPAWN (EVERY 10 MOVES), MERGE, TRADE
-// ============================================================================
-
 function activateKingSpawn() {
-  if (gameOver || !canPlayerSpawnNow(turn)) return;
+  if (gameOver || !canPlayerSpawnNow(turn) || (matchMode === 'ai' && turn === 'b')) return;
   cancelAction();
   mode = 'king_spawn';
   const zones = getHighlightedZones();
@@ -1393,7 +1854,7 @@ function activateKingSpawn() {
 }
 
 function activateMergeMode() {
-  if (gameOver) return;
+  if (gameOver || (matchMode === 'ai' && turn === 'b')) return;
   cancelAction();
   mode = 'merge_select';
   mergeSelection = [];
@@ -1449,7 +1910,7 @@ function confirmMergeSelection() {
 }
 
 function activateSplitMode() {
-  if (gameOver) return;
+  if (gameOver || (matchMode === 'ai' && turn === 'b')) return;
   cancelAction();
   mode = 'split_select';
   splitSource = null;
@@ -1505,7 +1966,7 @@ function beginSplitPlacement(recipe) {
 }
 
 function selectShopPiece(type, cost) {
-  if (gameOver) return;
+  if (gameOver || (matchMode === 'ai' && turn === 'b')) return;
   if (coins[turn] < cost) {
     log(`Not enough coins! Need ${cost}, you have ${coins[turn]}.`);
     return;
@@ -1542,22 +2003,20 @@ function cancelAction() {
   renderBoard();
 }
 
-// ============================================================================
-// BOARD CLICK & MOVE EXECUTION (INCLUDING CASTLING, EN PASSANT & PROMOTION)
-// ============================================================================
-
 function handleSquareClick(r, c) {
-  if (gameOver || pendingPromotion) return;
+  if (gameOver || pendingPromotion || pendingAbilityPlayer) return;
+  if (matchMode === 'ai' && turn === 'b') return;
+  const activeName = turn === 'w' ? whitePlayerName : blackPlayerName;
 
   if (mode === 'king_spawn') {
     const zones = getHighlightedZones();
     if (zones.some(s => s.r === r && s.c === c)) {
       const spawnType = passives[turn].has('royal_citadel') ? 'n' : 'p';
       board[r][c] = { type: spawnType, color: turn };
-      lastKingSpawnMove[turn] = totalMoves;
+      lastKingSpawnPlayerMove[turn] = playerMoves[turn];
       enPassantTarget = null;
       mode = 'move';
-      log(`${turn === 'w' ? 'White' : 'Black'} King spawned a ${PIECE_NAMES[spawnType]}!`);
+      log(`${activeName} King spawned a ${PIECE_NAMES[spawnType]}!`);
       updateUI();
     } else {
       cancelAction();
@@ -1588,7 +2047,7 @@ function handleSquareClick(r, c) {
       });
       board[r][c] = { type: pendingMergeResult, color: turn };
       enPassantTarget = null;
-      log(`${turn === 'w' ? 'White' : 'Black'} merged ${mergeSelection.length} pieces into a ${PIECE_NAMES[pendingMergeResult]}!`);
+      log(`${activeName} merged ${mergeSelection.length} pieces into a ${PIECE_NAMES[pendingMergeResult]}!`);
       cancelAction();
       updateUI();
     }
@@ -1625,7 +2084,7 @@ function handleSquareClick(r, c) {
       if (pendingSplitQueue.length === 0) {
         window._splitBackupBoard = null;
         enPassantTarget = null;
-        log(`${turn === 'w' ? 'White' : 'Black'} traded down their ${window._splitTradedName}!`);
+        log(`${activeName} traded down their ${window._splitTradedName}!`);
         cancelAction();
         updateUI();
       } else {
@@ -1648,7 +2107,7 @@ function handleSquareClick(r, c) {
       coins[turn] -= pendingBuy.cost;
       board[r][c] = { type: pendingBuy.type, color: turn };
       enPassantTarget = null;
-      log(`${turn === 'w' ? 'White' : 'Black'} bought a ${PIECE_NAMES[pendingBuy.type]} for ${pendingBuy.cost} coins.`);
+      log(`${activeName} bought a ${PIECE_NAMES[pendingBuy.type]} for ${pendingBuy.cost} coins.`);
       cancelAction();
       updateUI();
     } else {
@@ -1680,6 +2139,8 @@ function executeMove(fromR, fromC, moveObj) {
   const toC = moveObj.c;
   const attacker = board[fromR][fromC];
   let defender = board[toR][toC];
+  const moverColor = attacker.color;
+  const activeName = moverColor === 'w' ? whitePlayerName : blackPlayerName;
 
   if (moveObj.enPassant) {
     defender = board[moveObj.epCapturedR][moveObj.epCapturedC];
@@ -1688,10 +2149,9 @@ function executeMove(fromR, fromC, moveObj) {
   const isCapture = Boolean(defender);
   const isPawnMove = attacker.type === 'p';
 
-  // Update castling rights if King or Rook moves/is captured
   if (attacker.type === 'k') {
-    castlingRights[attacker.color].kingSide = false;
-    castlingRights[attacker.color].queenSide = false;
+    castlingRights[moverColor].kingSide = false;
+    castlingRights[moverColor].queenSide = false;
   }
   if (attacker.type === 'r') {
     if (fromR === 7 && fromC === 0) castlingRights.w.queenSide = false;
@@ -1704,7 +2164,6 @@ function executeMove(fromR, fromC, moveObj) {
   if (toR === 0 && toC === 0) castlingRights.b.queenSide = false;
   if (toR === 0 && toC === 7) castlingRights.b.kingSide = false;
 
-  // Set en passant square on double pawn push
   if (moveObj.doublePush) {
     enPassantTarget = { r: (fromR + toR) / 2, c: fromC };
   } else {
@@ -1713,45 +2172,51 @@ function executeMove(fromR, fromC, moveObj) {
 
   if (isCapture) {
     let reward = PIECE_VALUES[defender.type] * 2;
-    if (passives[turn].has('bounty_master')) reward += 2;
-    coins[turn] += reward;
+    if (passives[moverColor].has('bounty_master')) reward += 2;
+    coins[moverColor] += reward;
 
     if (moveObj.ranged) {
-      log(`🎯 ${turn === 'w' ? 'White' : 'Black'}'s ${PIECE_NAMES[attacker.type]} sniped ${PIECE_NAMES[defender.type]} (+${reward} coins)!`);
+      log(`🎯 ${activeName}'s ${PIECE_NAMES[attacker.type]} sniped ${PIECE_NAMES[defender.type]} (+${reward} coins)!`);
       board[toR][toC] = null;
-      finalizeMove(isCapture, isPawnMove);
+      finalizeMove(moverColor, isCapture, isPawnMove);
       return;
     } else if (moveObj.enPassant) {
       board[moveObj.epCapturedR][moveObj.epCapturedC] = null;
       board[toR][toC] = attacker;
       board[fromR][fromC] = null;
-      log(`${turn === 'w' ? 'White' : 'Black'} captured Pawn en passant (+${reward} coins)!`);
+      log(`${activeName} captured Pawn en passant (+${reward} coins)!`);
     } else {
       board[toR][toC] = attacker;
       board[fromR][fromC] = null;
-      log(`${turn === 'w' ? 'White' : 'Black'} captured ${PIECE_NAMES[defender.type]} (+${reward} coins)!`);
+      log(`${activeName} captured ${PIECE_NAMES[defender.type]} (+${reward} coins)!`);
     }
   } else if (moveObj.castle) {
-    const homeRow = attacker.color === 'w' ? 7 : 0;
+    const homeRow = moverColor === 'w' ? 7 : 0;
     const rook = board[homeRow][moveObj.rookFromC];
     board[toR][toC] = attacker;
     board[fromR][fromC] = null;
     board[homeRow][moveObj.rookToC] = rook;
     board[homeRow][moveObj.rookFromC] = null;
-    log(`${turn === 'w' ? 'White' : 'Black'} castled ${moveObj.castle === 'kingSide' ? 'King-side' : 'Queen-side'}!`);
+    log(`${activeName} castled ${moveObj.castle === 'kingSide' ? 'King-side' : 'Queen-side'}!`);
   } else {
     board[toR][toC] = attacker;
     board[fromR][fromC] = null;
   }
 
-  // Player chooses what to promote into when Pawn reaches back rank
   if (!moveObj.ranged && attacker.type === 'p' && (toR === 0 || toR === 7)) {
-    pendingPromotion = { r: toR, c: toC, color: attacker.color, isCapture, isPawnMove };
-    openPromotionModal(attacker.color);
+    if (matchMode === 'ai' && moverColor === 'b') {
+      const promoType = moveObj.promotion || 'q';
+      board[toR][toC].type = promoType;
+      log(`${blackPlayerName} promoted Pawn to ${PIECE_NAMES[promoType]}!`);
+      finalizeMove(moverColor, isCapture, isPawnMove);
+      return;
+    }
+    pendingPromotion = { r: toR, c: toC, color: moverColor, isCapture, isPawnMove };
+    openPromotionModal(moverColor);
     return;
   }
 
-  finalizeMove(isCapture, isPawnMove);
+  finalizeMove(moverColor, isCapture, isPawnMove);
 }
 
 function openPromotionModal(color) {
@@ -1776,11 +2241,11 @@ function openPromotionModal(color) {
     `;
     card.onclick = () => {
       board[pendingPromotion.r][pendingPromotion.c].type = item.type;
-      const { isCapture, isPawnMove } = pendingPromotion;
+      const { color: pColor, isCapture, isPawnMove } = pendingPromotion;
       pendingPromotion = null;
       document.getElementById('promoteModal').classList.remove('active');
-      log(`${color === 'w' ? 'White' : 'Black'} promoted Pawn to ${item.name}!`);
-      finalizeMove(isCapture, isPawnMove);
+      log(`${pColor === 'w' ? whitePlayerName : blackPlayerName} promoted Pawn to ${item.name}!`);
+      finalizeMove(pColor, isCapture, isPawnMove);
     };
     container.appendChild(card);
   });
@@ -1788,7 +2253,7 @@ function openPromotionModal(color) {
   document.getElementById('promoteModal').classList.add('active');
 }
 
-function finalizeMove(isCapture, isPawnMove) {
+function finalizeMove(moverColor, isCapture, isPawnMove) {
   if (isCapture || isPawnMove) {
     halfmoveClock = 0;
   } else {
@@ -1797,9 +2262,9 @@ function finalizeMove(isCapture, isPawnMove) {
 
   selectedSquare = null;
   validMoves = [];
-  totalMoves++;
+  playerMoves[moverColor]++;
 
-  const nextTurn = turn === 'w' ? 'b' : 'w';
+  const nextTurn = moverColor === 'w' ? 'b' : 'w';
   turn = nextTurn;
   recordPosition(board, turn, castlingRights, enPassantTarget);
 
@@ -1808,38 +2273,43 @@ function finalizeMove(isCapture, isPawnMove) {
     return;
   }
 
-  if (totalMoves > 0 && totalMoves % 5 === 0) {
+  if (playerMoves[moverColor] > 0 && playerMoves[moverColor] % 5 === 0) {
     updateUI();
-    triggerAbilityDraft();
+    openAbilityModalForPlayer(moverColor);
   } else {
     updateUI();
+    if (matchMode === 'ai' && turn === 'b' && !gameOver) {
+      scheduleBotTurn();
+    }
   }
 }
 
-function triggerAbilityDraft() {
-  cardQueue = ['w', 'b'];
-  showNextCardSelection();
-}
-
-function showNextCardSelection() {
-  if (cardQueue.length === 0) {
-    document.getElementById('cardModal').classList.remove('active');
-    updateUI();
-    return;
-  }
-
-  const player = cardQueue[0];
-  const modal = document.getElementById('cardModal');
-  const container = document.getElementById('cardsContainer');
-
-  document.getElementById('cardModalTitle').textContent = `${player === 'w' ? '⚪ White' : '⚫ Black'} — Permanent Ability Draft`;
-  document.getElementById('cardModalSubtitle').textContent = `5 Moves Reached! Choose 1 permanent rule change for the rest of the match:`;
-
-  container.innerHTML = '';
+function openAbilityModalForPlayer(player) {
+  pendingAbilityPlayer = player;
+  const pName = player === 'w' ? whitePlayerName : blackPlayerName;
   const available = PERMANENT_ABILITIES.filter(a => !passives[player].has(a.id));
   const pool = available.length >= 3 ? available : PERMANENT_ABILITIES;
   const choices = [...pool].sort(() => 0.5 - Math.random()).slice(0, 3);
 
+  // If the bot earned the 5-move ability draft, let ChessArenaBot.chooseAbilityCard pick automatically
+  if (matchMode === 'ai' && player === 'b') {
+    const picked = activeBot().chooseAbilityCard(choices) || choices[0];
+    passives.b.add(picked.id);
+    log(`${blackPlayerName} unlocked permanent ability: ${picked.icon} ${picked.title}!`);
+    pendingAbilityPlayer = null;
+    updateUI();
+    if (!gameOver && turn === 'b') {
+      scheduleBotTurn();
+    }
+    return;
+  }
+
+  const modal = document.getElementById('cardModal');
+  const container = document.getElementById('cardsContainer');
+  document.getElementById('cardModalTitle').textContent = `${pName} — Permanent Ability Draft`;
+  document.getElementById('cardModalSubtitle').textContent = `${pName} reached ${playerMoves[player]} moves! Choose 1 permanent ability:`;
+
+  container.innerHTML = '';
   choices.forEach(card => {
     const el = document.createElement('div');
     el.className = 'card';
@@ -1853,9 +2323,13 @@ function showNextCardSelection() {
     `;
     el.onclick = () => {
       passives[player].add(card.id);
-      log(`${player === 'w' ? 'White' : 'Black'} unlocked permanent ability: ${card.icon} ${card.title}!`);
-      cardQueue.shift();
-      showNextCardSelection();
+      log(`${pName} unlocked permanent ability: ${card.icon} ${card.title}!`);
+      pendingAbilityPlayer = null;
+      modal.classList.remove('active');
+      updateUI();
+      if (matchMode === 'ai' && turn === 'b' && !gameOver) {
+        scheduleBotTurn();
+      }
     };
     container.appendChild(el);
   });
@@ -1868,16 +2342,22 @@ function inBounds(r, c) {
 }
 
 function endGame(title, subtitle) {
+  if (botTurnTimer) clearTimeout(botTurnTimer);
   gameOver = true;
   document.getElementById('winnerTitle').textContent = title;
   document.getElementById('winnerSubtitle').textContent = subtitle;
   document.getElementById('gameOverModal').classList.add('active');
 }
 
-// Auto-resume guest if page was refreshed within the same tab session
-const savedGuest = sessionStorage.getItem(SESSION_GUEST_KEY);
-if (savedGuest) {
-  enterGameWithUser(savedGuest, 'Guest (Tab Session)');
+const savedTabUser = sessionStorage.getItem(SESSION_USER_KEY);
+if (savedTabUser) {
+  try {
+    const parsed = JSON.parse(savedTabUser);
+    if (parsed && parsed.username) {
+      if (parsed.isGuest) registerGuestName(parsed.username);
+      enterLobby(parsed);
+    }
+  } catch {}
 }
 </script>
 </body>
