@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chess Arena — Bot Engine (chessbot.html)</title>
+<style>
+  :root {
+    --bg: #0b0e14;
+    --panel: #151a24;
+    --panel-border: #262f40;
+    --accent: #f59e0b;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; }
+  body {
+    background: radial-gradient(circle at top, #161d2e 0%, var(--bg) 70%);
+    color: var(--text);
+    padding: 20px;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+  }
+  .bot-studio {
+    width: 100%;
+    max-width: 780px;
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 16px;
+    padding: 24px;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.65);
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  h1 {
+    font-size: 1.5rem;
+    color: var(--accent);
+    letter-spacing: 1px;
+  }
+  p.desc {
+    color: var(--muted);
+    font-size: 0.9rem;
+    line-height: 1.5;
+  }
+  .diff-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+    gap: 10px;
+  }
+  .diff-btn {
+    background: #0f131c;
+    border: 2px solid #2d3748;
+    border-radius: 10px;
+    padding: 12px;
+    color: var(--text);
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.15s;
+  }
+  .diff-btn:hover { border-color: var(--accent); }
+  .diff-btn.active {
+    border-color: var(--accent);
+    background: rgba(245, 158, 11, 0.14);
+  }
+  .diff-name { font-weight: 800; font-size: 0.95rem; color: #fff; }
+  .diff-elo { font-size: 0.82rem; color: var(--accent); font-weight: 700; margin-top: 2px; }
+  .diff-note { font-size: 0.75rem; color: var(--muted); margin-top: 4px; }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+  }
+  button.primary {
+    background: var(--accent);
+    color: #000;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 16px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  button.secondary {
+    background: #1e2638;
+    color: var(--text);
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .status-box {
+    background: #0b0e14;
+    border: 1px solid #1e2638;
+    border-radius: 10px;
+    padding: 14px;
+    font-size: 0.85rem;
+    color: #cbd5e1;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  pre {
+    background: #090c12;
+    border: 1px solid #1e293b;
+    border-radius: 10px;
+    padding: 14px;
+    font-size: 0.78rem;
+    color: #93c5fd;
+    overflow-x: auto;
+    line-height: 1.45;
+  }
+</style>
+</head>
+<body>
+
+<div class="bot-studio">
+  <div>
+    <h1>🤖 Chess Arena Bot Module (<code>chessbot.html</code>)</h1>
+    <p class="desc">
+      Standalone ELO-scaled chess &amp; arena bot engine supporting <strong>Beginner (150 ELO)</strong>,
+      <strong>Intermediate (800 ELO)</strong>, <strong>Advanced (1200 ELO)</strong>, and
+      <strong>Master (1800 ELO)</strong>. Includes a live test harness below and exports
+      <code>window.ChessArenaBot</code> so your main game can call it directly.
+    </p>
+  </div>
+
+  <div>
+    <div style="font-size:0.78rem;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin-bottom:8px;font-weight:700;">
+      Select Bot Difficulty
+    </div>
+    <div class="diff-grid" id="diffGrid">
+      <button class="diff-btn active" data-level="beginner" onclick="selectBotDifficulty('beginner')">
+        <div class="diff-name">Beginner</div>
+        <div class="diff-elo">150 ELO</div>
+        <div class="diff-note">Frequent blunders, mostly random/loose moves</div>
+      </button>
+      <button class="diff-btn" data-level="intermediate" onclick="selectBotDifficulty('intermediate')">
+        <div class="diff-name">Intermediate</div>
+        <div class="diff-elo">800 ELO</div>
+        <div class="diff-note">Captures hanging pieces, occasional tactical slips</div>
+      </button>
+      <button class="diff-btn" data-level="advanced" onclick="selectBotDifficulty('advanced')">
+        <div class="diff-name">Advanced</div>
+        <div class="diff-elo">1200 ELO</div>
+        <div class="diff-note">2-ply alpha-beta search, positional &amp; coin awareness</div>
+      </button>
+      <button class="diff-btn" data-level="master" onclick="selectBotDifficulty('master')">
+        <div class="diff-name">Master</div>
+        <div class="diff-elo">1800 ELO</div>
+        <div class="diff-note">3-ply alpha-beta search, move ordering, center &amp; king safety</div>
+      </button>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="primary" onclick="runBotBenchmark()">▶ Test Bot on Starting Position</button>
+    <button class="secondary" onclick="runBotSimulation(10)">Simulate 10 Moves</button>
+  </div>
+
+  <div class="status-box" id="botOutput">
+    <div><strong>Active Profile:</strong> <span id="activeProfileText">Beginner (150 ELO)</span></div>
+    <div id="lastMoveText">Ready to evaluate moves.</div>
+  </div>
+
+  <div>
+    <div style="font-size:0.78rem;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin-bottom:6px;font-weight:700;">
+      How to Hook Into Your Main Game
+    </div>
+    <pre>&lt;script src="chessbot.html"&gt;&lt;/script&gt;
+// Or load chessbot.html inside an iframe / copy ChessArenaBot into your main file:
+ChessArenaBot.setDifficulty("master"); // "beginner" | "intermediate" | "advanced" | "master"
+const decision = ChessArenaBot.chooseTurnAction(gameContext);
+// decision.kind === "move" -> { fromR, fromC, move }
+// decision.kind === "buy"  -> { type, cost, r, c }
+// decision.kind === "spawn" -> { r, c }
+// decision.kind === "ability" -> card</pre>
+  </div>
+</div>
+
+<script>
+// ============================================================================
+// CHESS ARENA BOT ENGINE (150 / 800 / 1200 / 1800 ELO)
+// ============================================================================
+(function (global) {
+  const BOT_PROFILES = {
+    beginner: {
+      id: 'beginner',
+      label: 'Beginner',
+      elo: 150,
+      depth: 1,
+      blunderChance: 0.65,
+      randomWeight: 260,
+      shopChance: 0.25,
+      spawnChance: 0.35
+    },
+    intermediate: {
+      id: 'intermediate',
+      label: 'Intermediate',
+      elo: 800,
+      depth: 1,
+      blunderChance: 0.22,
+      randomWeight: 45,
+      shopChance: 0.55,
+      spawnChance: 0.70
+    },
+    advanced: {
+      id: 'advanced',
+      label: 'Advanced',
+      elo: 1200,
+      depth: 2,
+      blunderChance: 0.06,
+      randomWeight: 10,
+      shopChance: 0.78,
+      spawnChance: 0.90
+    },
+    master: {
+      id: 'master',
+      label: 'Master',
+      elo: 1800,
+      depth: 3,
+      blunderChance: 0.0,
+      randomWeight: 0,
+      shopChance: 0.92,
+      spawnChance: 1.0
+    }
+  };
+
+  const MATERIAL = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
+  const COIN_VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+
+  // Piece-square bonus tables from White's perspective (row 0 = rank 8, row 7 = rank 1)
+  const PST = {
+    p: [
+      [0,  0,  0,  0,  0,  0,  0,  0],
+      [50, 50, 50, 50, 50, 50, 50, 50],
+      [10, 10, 20, 30, 30, 20, 10, 10],
+      [5,  5, 10, 25, 25, 10,  5,  5],
+      [0,  0,  0, 20, 20,  0,  0,  0],
+      [5, -5,-10,  0,  0,-10, -5,  5],
+      [5, 10, 10,-20,-20, 10, 10,  5],
+      [0,  0,  0,  0,  0,  0,  0,  0]
+    ],
+    n: [
+      [-50,-40,-30,-30,-30,-30,-40,-50],
+      [-40,-20,  0,  0,  0,  0,-20,-40],
+      [-30,  0, 10, 15, 15, 10,  0,-30],
+      [-30,  5, 15, 20, 20, 15,  5,-30],
+      [-30,  0, 15, 20, 20, 15,  0,-30],
+      [-30,  5, 10, 15, 15, 10,  5,-30],
+      [-40,-20,  0,  5,  5,  0,-20,-40],
+      [-50,-40,-30,-30,-30,-30,-40,-50]
+    ],
+    b: [
+      [-20,-10,-10,-10,-10,-10,-10,-20],
+      [-10,  0,  0,  0,  0,  0,  0,-10],
+      [-10,  0,  5, 10, 10,  5,  0,-10],
+      [-10,  5,  5, 10, 10,  5,  5,-10],
+      [-10,  0, 10, 10, 10, 10,  0,-10],
+      [-10, 10, 10, 10, 10, 10, 10,-10],
+      [-10,  5,  0,  0,  0,  0,  5,-10],
+      [-20,-10,-10,-10,-10,-10,-10,-20]
+    ],
+    r: [
+      [0,  0,  0,  0,  0,  0,  0,  0],
+      [5, 10, 10, 10, 10, 10, 10,  5],
+      [-5,  0,  0,  0,  0,  0,  0, -5],
+      [-5,  0,  0,  0,  0,  0,  0, -5],
+      [-5,  0,  0,  0,  0,  0,  0, -5],
+      [-5,  0,  0,  0,  0,  0,  0, -5],
+      [-5,  0,  0,  0,  0,  0,  0, -5],
+      [0,  0,  0,  5,  5,  0,  0,  0]
+    ],
+    q: [
+      [-20,-10,-10, -5, -5,-10,-10,-20],
+      [-10,  0,  0,  0,  0,  0,  0,-10],
+      [-10,  0,  5,  5,  5,  5,  0,-10],
+      [-5,   0,  5,  5,  5,  5,  0, -5],
+      [0,    0,  5,  5,  5,  5,  0, -5],
+      [-10,  5,  5,  5,  5,  5,  0,-10],
+      [-10,  0,  5,  0,  0,  0,  0,-10],
+      [-20,-10,-10, -5, -5,-10,-10,-20]
+    ],
+    k: [
+      [-30,-40,-40,-50,-50,-40,-40,-30],
+      [-30,-40,-40,-50,-50,-40,-40,-30],
+      [-30,-40,-40,-50,-50,-40,-40,-30],
+      [-30,-40,-40,-50,-50,-40,-40,-30],
+      [-20,-30,-30,-40,-40,-30,-30,-20],
+      [-10,-20,-20,-20,-20,-20,-20,-10],
+      [20,  20,  0,  0,  0,  0, 20, 20],
+      [20,  30, 10,  0,  0, 10, 30, 20]
+    ]
+  };
+
+  let currentLevel = 'beginner';
+
+  function setDifficulty(level) {
+    if (BOT_PROFILES[level]) {
+      currentLevel = level;
+    }
+    return getProfile();
+  }
+
+  function getProfile() {
+    return BOT_PROFILES[currentLevel];
+  }
+
+  function inBounds(r, c) {
+    return r >= 0 && r < 8 && c >= 0 && c < 8;
+  }
+
+  function cloneBoard(b) {
+    return b.map(row => row.map(p => (p ? { ...p } : null)));
+  }
+
+  function findKing(b, color) {
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        if (b[r][c] && b[r][c].color === color && b[r][c].type === 'k') {
+          return { r, c };
+        }
+      }
+    }
+    return null;
+  }
+
+  function getPseudoMoves(b, r, c, piece, passivesForColor, epTarget, includeCastling, rights) {
+    const moves = [];
+    const color = piece.color;
+    const enemy = color === 'w' ? 'b' : 'w';
+    const dir = color === 'w' ? -1 : 1;
+    const hasArtilleryRook = piece.type === 'r' && passivesForColor && passivesForColor.has('rook_artillery');
+    const hasSniperBishop = piece.type === 'b' && passivesForColor && passivesForColor.has('sniper_bishop');
+
+    const slide = (dr, dc, ranged) => {
+      let nr = r + dr;
+      let nc = c + dc;
+      while (inBounds(nr, nc)) {
+        const target = b[nr][nc];
+        if (!target) {
+          moves.push({ r: nr, c: nc, ranged: false });
+        } else {
+          if (target.color !== color) {
+            moves.push({ r: nr, c: nc, ranged });
+          }
+          break;
+        }
+        nr += dr;
+        nc += dc;
+      }
+    };
+
+    if (piece.type === 'p') {
+      if (inBounds(r + dir, c) && !b[r + dir][c]) {
+        moves.push({ r: r + dir, c, ranged: false });
+        const startRow = color === 'w' ? 6 : 1;
+        if (r === startRow && !b[r + 2 * dir][c]) {
+          moves.push({ r: r + 2 * dir, c, ranged: false, doublePush: true });
+        }
+      }
+      for (const dc of [-1, 1]) {
+        const nr = r + dir;
+        const nc = c + dc;
+        if (!inBounds(nr, nc)) continue;
+        if (b[nr][nc] && b[nr][nc].color === enemy) {
+          moves.push({ r: nr, c: nc, ranged: false });
+        } else if (!b[nr][nc] && epTarget && epTarget.r === nr && epTarget.c === nc) {
+          moves.push({ r: nr, c: nc, ranged: false, enPassant: true, epCapturedR: r, epCapturedC: nc });
+        }
+      }
+    } else if (piece.type === 'n') {
+      const jumps = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+      for (const [dr, dc] of jumps) {
+        const nr = r + dr;
+        const nc = c + dc;
+        if (inBounds(nr, nc) && (!b[nr][nc] || b[nr][nc].color === enemy)) {
+          moves.push({ r: nr, c: nc, ranged: false });
+        }
+      }
+    } else if (piece.type === 'k') {
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (dr === 0 && dc === 0) continue;
+          const nr = r + dr;
+          const nc = c + dc;
+          if (inBounds(nr, nc) && (!b[nr][nc] || b[nr][nc].color === enemy)) {
+            moves.push({ r: nr, c: nc, ranged: false });
+          }
+        }
+      }
+      if (includeCastling && rights && rights[color]) {
+        const homeRow = color === 'w' ? 7 : 0;
+        if (r === homeRow && c === 4 && !isSquareAttacked(b, homeRow, 4, enemy, passivesForColor)) {
+          const rKS = b[homeRow][7];
+          if (rights[color].kingSide && rKS && rKS.type === 'r' && rKS.color === color &&
+              !b[homeRow][5] && !b[homeRow][6] &&
+              !isSquareAttacked(b, homeRow, 5, enemy, passivesForColor) &&
+              !isSquareAttacked(b, homeRow, 6, enemy, passivesForColor)) {
+            moves.push({ r: homeRow, c: 6, ranged: false, castle: 'kingSide', rookFromC: 7, rookToC: 5 });
+          }
+          const rQS = b[homeRow][0];
+          if (rights[color].queenSide && rQS && rQS.type === 'r' && rQS.color === color &&
+              !b[homeRow][1] && !b[homeRow][2] && !b[homeRow][3] &&
+              !isSquareAttacked(b, homeRow, 3, enemy, passivesForColor) &&
+              !isSquareAttacked(b, homeRow, 2, enemy, passivesForColor)) {
+            moves.push({ r: homeRow, c: 2, ranged: false, castle: 'queenSide', rookFromC: 0, rookToC: 3 });
+          }
+        }
+      }
+    }
+
+    if (piece.type === 'r' || piece.type === 'q') {
+      for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+        slide(dr, dc, hasArtilleryRook);
+      }
+    }
+    if (piece.type === 'b' || piece.type === 'q') {
+      for (const [dr, dc] of [[-1,-1],[-1,1],[1,-1],[1,1]]) {
+        slide(dr, dc, hasSniperBishop);
+      }
+    }
+
+    return moves;
+  }
+
+  function isSquareAttacked(b, tr, tc, byColor, passivesForColor) {
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = b[r][c];
+        if (!p || p.color !== byColor) continue;
+        if (p.type === 'p') {
+          const dir = byColor === 'w' ? -1 : 1;
+          if (r + dir === tr && (c - 1 === tc || c + 1 === tc)) return true;
+        } else {
+          const ms = getPseudoMoves(b, r, c, p, passivesForColor, null, false, null);
+          if (ms.some(m => m.r === tr && m.c === tc)) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function isInCheck(b, color, passivesForColor) {
+    const kp = findKing(b, color);
+    if (!kp) return false;
+    return isSquareAttacked(b, kp.r, kp.c, color === 'w' ? 'b' : 'w', passivesForColor);
+  }
+
+  function applyMoveSim(b, fromR, fromC, move) {
+    const next = cloneBoard(b);
+    const piece = next[fromR][fromC];
+    if (!piece) return next;
+    if (move.ranged) {
+      next[move.r][move.c] = null;
+    } else {
+      if (move.enPassant) next[move.epCapturedR][move.epCapturedC] = null;
+      next[move.r][move.c] = piece;
+      next[fromR][fromC] = null;
+      if (move.castle) {
+        const row = piece.color === 'w' ? 7 : 0;
+        next[row][move.rookToC] = next[row][move.rookFromC];
+        next[row][move.rookFromC] = null;
+      }
+      if (piece.type === 'p' && (move.r === 0 || move.r === 7)) {
+        next[move.r][move.c].type = move.promotion || 'q';
+      }
+    }
+    return next;
+  }
+
+  function getLegalMovesForSide(b, color, passivesMap = {}, epTarget = null, rights = null) {
+    const result = [];
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = b[r][c];
+        if (!p || p.color !== color) continue;
+        const pseudo = getPseudoMoves(b, r, c, p, passivesMap[color], epTarget, true, rights);
+        for (const m of pseudo) {
+          const sim = applyMoveSim(b, r, c, m);
+          if (!isInCheck(sim, color, passivesMap[color === 'w' ? 'b' : 'w'])) {
+            if (p.type === 'p' && (m.r === 0 || m.r === 7) && !m.ranged) {
+              for (const promo of ['q', 'r', 'b', 'n']) {
+                result.push({ fromR: r, fromC: c, move: { ...m, promotion: promo } });
+              }
+            } else {
+              result.push({ fromR: r, fromC: c, move: m });
+            }
+          }
+        }
+      }
+    }
+    return result;
+  }
+
+  function evaluateBoard(b, botColor, coinsMap = { w: 0, b: 0 }) {
+    const oppColor = botColor === 'w' ? 'b' : 'w';
+    let score = 0;
+
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = b[r][c];
+        if (!p) continue;
+        const base = MATERIAL[p.type] || 0;
+        const pstRow = p.color === 'w' ? r : 7 - r;
+        const pos = (PST[p.type] && PST[p.type][pstRow] && PST[p.type][pstRow][c]) || 0;
+        const val = base + pos;
+        if (p.color === botColor) score += val;
+        else score -= val;
+      }
+    }
+
+    const coinDiff = (coinsMap[botColor] || 0) - (coinsMap[oppColor] || 0);
+    score += coinDiff * 18;
+    return score;
+  }
+
+  function minimax(b, depth, alpha, beta, maximizing, botColor, passivesMap) {
+    const side = maximizing ? botColor : (botColor === 'w' ? 'b' : 'w');
+    const legal = getLegalMovesForSide(b, side, passivesMap);
+
+    if (legal.length === 0) {
+      if (isInCheck(b, side, passivesMap[side === 'w' ? 'b' : 'w'])) {
+        return maximizing ? -99999 - depth : 99999 + depth;
+      }
+      return 0; // Stalemate
+    }
+
+    if (depth === 0) {
+      return evaluateBoard(b, botColor);
+    }
+
+    // Order captures first for stronger alpha-beta pruning
+    legal.sort((a, z) => {
+      const capA = b[a.move.r][a.move.c] ? (MATERIAL[b[a.move.r][a.move.c].type] || 0) : 0;
+      const capZ = b[z.move.r][z.move.c] ? (MATERIAL[b[z.move.r][z.move.c].type] || 0) : 0;
+      return capZ - capA;
+    });
+
+    if (maximizing) {
+      let maxEval = -Infinity;
+      for (const item of legal) {
+        const nextB = applyMoveSim(b, item.fromR, item.fromC, item.move);
+        const ev = minimax(nextB, depth - 1, alpha, beta, false, botColor, passivesMap);
+        if (ev > maxEval) maxEval = ev;
+        if (ev > alpha) alpha = ev;
+        if (beta <= alpha) break;
+      }
+      return maxEval;
+    } else {
+      let minEval = Infinity;
+      for (const item of legal) {
+        const nextB = applyMoveSim(b, item.fromR, item.fromC, item.move);
+        const ev = minimax(nextB, depth - 1, alpha, beta, true, botColor, passivesMap);
+        if (ev < minEval) minEval = ev;
+        if (ev < beta) beta = ev;
+        if (beta <= alpha) break;
+      }
+      return minEval;
+    }
+  }
+
+  function chooseBestMove(ctx) {
+    const profile = getProfile();
+    const b = ctx.board;
+    const color = ctx.color || 'b';
+    const passivesMap = ctx.passives || { w: new Set(), b: new Set() };
+    const legal = getLegalMovesForSide(b, color, passivesMap, ctx.enPassantTarget, ctx.castlingRights);
+
+    if (legal.length === 0) return null;
+
+    const scored = legal.map(item => {
+      const nextB = applyMoveSim(b, item.fromR, item.fromC, item.move);
+      let score = minimax(
+        nextB,
+        Math.max(0, profile.depth - 1),
+        -Infinity,
+        Infinity,
+        false,
+        color,
+        passivesMap
+      );
+
+      // Reward capture coin income slightly
+      const target = b[item.move.r][item.move.c];
+      if (target && COIN_VALUE[target.type]) {
+        score += COIN_VALUE[target.type] * 22;
+      }
+
+      if (profile.randomWeight > 0) {
+        score += (Math.random() - 0.5) * profile.randomWeight;
+      }
+
+      return { item, score };
+    });
+
+    scored.sort((a, z) => z.score - a.score);
+
+    // Beginner / Intermediate / Advanced occasionally pick a sub-optimal move
+    if (Math.random() < profile.blunderChance && scored.length > 1) {
+      const pickPool = scored.slice(Math.max(1, Math.floor(scored.length * 0.4)));
+      return pickPool[Math.floor(Math.random() * pickPool.length)].item;
+    }
+
+    return scored[0].item;
+  }
+
+  function chooseAbilityCard(cards) {
+    if (!cards || cards.length === 0) return null;
+    const profile = getProfile();
+    if (profile.elo <= 150) {
+      return cards[Math.floor(Math.random() * cards.length)];
+    }
+    const priority = ['rook_artillery', 'bounty_master', 'sniper_bishop', 'royal_citadel', 'vanguard_pawn'];
+    for (const id of priority) {
+      const found = cards.find(c => c.id === id);
+      if (found) return found;
+    }
+    return cards[0];
+  }
+
+  function chooseTurnAction(ctx) {
+    const profile = getProfile();
+    const color = ctx.color || 'b';
+    const myCoins = (ctx.coins && ctx.coins[color]) || 0;
+
+    // Optional King Spawn check
+    if (Array.isArray(ctx.spawnZones) && ctx.spawnZones.length > 0 && Math.random() < profile.spawnChance) {
+      const chosenSquare = ctx.spawnZones[Math.floor(Math.random() * ctx.spawnZones.length)];
+      return { kind: 'spawn', r: chosenSquare.r, c: chosenSquare.c };
+    }
+
+    // Optional Shop Buy check for Intermediate / Advanced / Master
+    if (Array.isArray(ctx.buyZones) && ctx.buyZones.length > 0 && Math.random() < profile.shopChance) {
+      const shopOptions = [
+        { type: 'q', cost: 9, minElo: 1200 },
+        { type: 'r', cost: 5, minElo: 800 },
+        { type: 'n', cost: 3, minElo: 150 },
+        { type: 'p', cost: 1, minElo: 150 }
+      ];
+      for (const opt of shopOptions) {
+        if (profile.elo >= opt.minElo && myCoins >= opt.cost) {
+          const spot = ctx.buyZones[Math.floor(Math.random() * ctx.buyZones.length)];
+          return { kind: 'buy', type: opt.type, cost: opt.cost, r: spot.r, c: spot.c };
+        }
+      }
+    }
+
+    const best = chooseBestMove(ctx);
+    return best ? { kind: 'move', fromR: best.fromR, fromC: best.fromC, move: best.move } : null;
+  }
+
+  global.ChessArenaBot = {
+    profiles: BOT_PROFILES,
+    setDifficulty,
+    getProfile,
+    chooseBestMove,
+    chooseAbilityCard,
+    chooseTurnAction
+  };
+})(window);
+
+// ============================================================================
+// STANDALONE TEST HARNESS INSIDE chessbot.html
+// ============================================================================
+function createInitialTestBoard() {
+  const b = Array(8).fill(null).map(() => Array(8).fill(null));
+  const back = ['r', 'n', 'b', 'q', 'k', 'b', 'n', 'r'];
+  for (let c = 0; c < 8; c++) {
+    b[0][c] = { type: back[c], color: 'b' };
+    b[1][c] = { type: 'p', color: 'b' };
+    b[6][c] = { type: 'p', color: 'w' };
+    b[7][c] = { type: back[c], color: 'w' };
+  }
+  return b;
+}
+
+let simBoard = createInitialTestBoard();
+let simSide = 'b';
+
+function selectBotDifficulty(level) {
+  const prof = ChessArenaBot.setDifficulty(level);
+  document.querySelectorAll('.diff-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.level === level);
+  });
+  document.getElementById('activeProfileText').textContent = `${prof.label} (${prof.elo} ELO)`;
+}
+
+function formatCoord(r, c) {
+  return `${String.fromCharCode(97 + c)}${8 - r}`;
+}
+
+function runBotBenchmark() {
+  const testBoard = createInitialTestBoard();
+  const choice = ChessArenaBot.chooseBestMove({ board: testBoard, color: 'b', coins: { w: 10, b: 10 } });
+  const prof = ChessArenaBot.getProfile();
+  if (!choice) {
+    document.getElementById('lastMoveText').textContent = 'No legal moves found.';
+    return;
+  }
+  const piece = testBoard[choice.fromR][choice.fromC];
+  document.getElementById('lastMoveText').textContent =
+    `[${prof.label} ${prof.elo} ELO] Suggested move: ${piece.type.toUpperCase()} ${formatCoord(choice.fromR, choice.fromC)} → ${formatCoord(choice.move.r, choice.move.c)}`;
+}
+
+function runBotSimulation(steps) {
+  let summary = [];
+  for (let i = 0; i < steps; i++) {
+    const decision = ChessArenaBot.chooseBestMove({ board: simBoard, color: simSide, coins: { w: 10, b: 10 } });
+    if (!decision) break;
+    const p = simBoard[decision.fromR][decision.fromC];
+    const m = decision.move;
+    summary.push(`${simSide === 'w' ? 'W' : 'B'}: ${p.type.toUpperCase()} ${formatCoord(decision.fromR, decision.fromC)}→${formatCoord(m.r, m.c)}`);
+
+    // Apply on simBoard
+    simBoard[m.r][m.c] = simBoard[decision.fromR][decision.fromC];
+    simBoard[decision.fromR][decision.fromC] = null;
+    simSide = simSide === 'w' ? 'b' : 'w';
+  }
+  const prof = ChessArenaBot.getProfile();
+  document.getElementById('lastMoveText').textContent =
+    `[${prof.label} ${prof.elo} ELO] Simulated ${summary.length} moves: ${summary.join(' | ')}`;
+}
+</script>
+</body>
+</html>
