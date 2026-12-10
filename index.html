@@ -87,6 +87,7 @@
     border-radius: 14px;
     border: 1px solid var(--panel-border);
     box-shadow: 0 20px 50px rgba(0,0,0,0.65);
+    position: relative;
   }
   .board {
     display: grid;
@@ -95,19 +96,22 @@
     border: 3px solid #334155;
     border-radius: 8px;
     overflow: hidden;
+    position: relative;
   }
   @media (max-width: 640px) {
     .board {
       grid-template-columns: repeat(8, 42px);
       grid-template-rows: repeat(8, 42px);
     }
-    .square { font-size: 28px !important; }
+    .piece-graphic {
+      width: 32px !important;
+      height: 32px !important;
+    }
   }
   .square {
     display: flex;
     justify-content: center;
     align-items: center;
-    font-size: 44px;
     cursor: pointer;
     user-select: none;
     position: relative;
@@ -117,17 +121,113 @@
   .light { background: linear-gradient(135deg, #e2e8f0, #cbd5e1); }
   .dark { background: linear-gradient(135deg, #475569, #334155); }
 
-  .piece-w {
-    color: #ffffff;
-    filter: drop-shadow(0 3px 3px rgba(0,0,0,0.85));
+  .piece-graphic {
+    width: 50px;
+    height: 50px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
     transition: transform 0.15s;
+    pointer-events: none;
   }
-  .piece-b {
-    color: #090d16;
-    filter: drop-shadow(0 2px 2px rgba(255,255,255,0.35));
-    transition: transform 0.15s;
+  .piece-graphic svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
   }
-  .square:hover span { transform: scale(1.08); }
+  .piece-w svg {
+    filter: drop-shadow(0 3px 3px rgba(15, 23, 42, 0.72));
+  }
+  .piece-b svg {
+    filter: drop-shadow(0 3px 3px rgba(2, 6, 23, 0.85));
+  }
+  .square:hover .piece-graphic { transform: scale(1.08); }
+
+  /* Spawn, Capture, and King Checkmate Animations */
+  @keyframes spawnPop {
+    0% { transform: scale(0.15) rotate(-18deg); opacity: 0; filter: drop-shadow(0 0 18px #38bdf8); }
+    65% { transform: scale(1.24) rotate(4deg); opacity: 1; filter: drop-shadow(0 0 14px #f59e0b); }
+    100% { transform: scale(1) rotate(0deg); opacity: 1; }
+  }
+  .anim-spawn {
+    animation: spawnPop 0.45s cubic-bezier(0.22, 1.35, 0.36, 1) forwards;
+  }
+
+  @keyframes captureBurst {
+    0% { transform: scale(1) rotate(0deg); opacity: 1; filter: drop-shadow(0 0 10px #ef4444); }
+    50% { transform: scale(1.38) rotate(22deg); opacity: 0.85; filter: drop-shadow(0 0 20px #f97316); }
+    100% { transform: scale(0.1) rotate(65deg); opacity: 0; }
+  }
+  .anim-capture {
+    position: absolute;
+    pointer-events: none;
+    z-index: 12;
+    animation: captureBurst 0.46s ease-out forwards;
+  }
+
+  @keyframes shardFly {
+    0% { transform: translate(0, 0) scale(1) rotate(0deg); opacity: 1; }
+    100% { transform: translate(var(--tx), var(--ty)) scale(0.2) rotate(var(--rot)); opacity: 0; }
+  }
+  .fx-shard {
+    position: absolute;
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    pointer-events: none;
+    z-index: 15;
+    animation: shardFly 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
+  @keyframes kingTipOver {
+    0% { transform: rotate(0deg) translateY(0); }
+    35% { transform: rotate(28deg) translateY(-4px); }
+    70% { transform: rotate(82deg) translateY(6px); }
+    100% { transform: rotate(90deg) translateY(10px); }
+  }
+  @keyframes kingShatter {
+    0% { transform: rotate(90deg) translateY(10px) scale(1); opacity: 1; filter: drop-shadow(0 0 14px #ef4444); }
+    40% { transform: rotate(98deg) translateY(12px) scale(1.22); opacity: 0.9; filter: drop-shadow(0 0 24px #fbbf24); }
+    100% { transform: rotate(125deg) translateY(20px) scale(0.15); opacity: 0; }
+  }
+  .anim-king-tip {
+    animation: kingTipOver 0.65s ease-in forwards;
+    transform-origin: 50% 85%;
+  }
+  .anim-king-shatter {
+    animation: kingShatter 0.55s ease-out forwards;
+    transform-origin: 50% 85%;
+  }
+
+  .checkmate-proceed-bar {
+    display: none;
+    margin-top: 12px;
+    width: 100%;
+    justify-content: center;
+    align-items: center;
+    gap: 12px;
+    background: rgba(127, 29, 29, 0.45);
+    border: 1px solid #ef4444;
+    padding: 10px 16px;
+    border-radius: 10px;
+  }
+  .checkmate-proceed-bar.active {
+    display: flex;
+  }
+  .proceed-btn {
+    background: linear-gradient(135deg, #f59e0b, #ea580c);
+    color: #000;
+    border: none;
+    padding: 9px 22px;
+    font-size: 0.92rem;
+    font-weight: 800;
+    border-radius: 8px;
+    box-shadow: 0 6px 18px rgba(245, 158, 11, 0.35);
+  }
+  .proceed-btn:hover:not(:disabled) {
+    background: linear-gradient(135deg, #fbbf24, #f59e0b);
+    color: #000;
+  }
 
   .selected { background: var(--highlight) !important; box-shadow: inset 0 0 12px #f59e0b; }
   .merge-selected { background: var(--merge-select) !important; box-shadow: inset 0 0 14px #c084fc; }
@@ -578,7 +678,7 @@
     border-color: var(--accent);
     box-shadow: 0 12px 25px var(--accent-glow);
   }
-  .card-icon { font-size: 2.3rem; margin-bottom: 8px; }
+  .card-icon { font-size: 2.3rem; margin-bottom: 8px; display: flex; justify-content: center; align-items: center; min-height: 44px; }
   .card-title { font-weight: 800; font-size: 1.02rem; margin-bottom: 6px; color: #fff; }
   .card-desc { font-size: 0.82rem; color: #cbd5e1; line-height: 1.4; }
   .card-tag {
@@ -725,6 +825,10 @@
 <div class="game-container" id="gameContainer">
   <div class="board-wrapper">
     <div id="board" class="board"></div>
+    <div class="checkmate-proceed-bar" id="checkmateProceedBar">
+      <span id="checkmateProceedText" style="font-weight:700;color:#fecaca;">King shattered!</span>
+      <button class="proceed-btn" id="proceedAfterCheckmateBtn" onclick="proceedFromCheckmateSequence()">Proceed</button>
+    </div>
   </div>
 
   <div class="sidebar">
@@ -838,6 +942,179 @@
 <iframe id="botBridgeFrame" src="chessbot.html" style="display:none;" onload="onBotFrameLoaded()"></iframe>
 
 <script>
+// ============================================================================
+// CUSTOM VECTOR CHESS PIECE GRAPHICS (WHITE & BLACK)
+// ============================================================================
+function getPieceSvgMarkup(color, type) {
+  const isWhite = color === 'w';
+  const fillMain = isWhite ? '#f8fafc' : '#1e293b';
+  const fillShade = isWhite ? '#cbd5e1' : '#0f172a';
+  const strokeMain = isWhite ? '#0f172a' : '#cbd5e1';
+  const accentDetail = isWhite ? '#334155' : '#94a3b8';
+
+  const paths = {
+    p: `
+      <circle cx="24" cy="14" r="6.2" fill="${fillMain}" stroke="${strokeMain}" stroke-width="2.2"/>
+      <path d="M18.5 21.5 C19.5 24.5, 16.5 29.5, 13.5 34.5 L34.5 34.5 C31.5 29.5, 28.5 24.5, 29.5 21.5 Z" fill="${fillShade}" stroke="${strokeMain}" stroke-width="2.2" stroke-linejoin="round"/>
+      <rect x="11" y="34.5" width="26" height="4" rx="1.8" fill="${fillMain}" stroke="${strokeMain}" stroke-width="2"/>
+      <rect x="9" y="38.5" width="30" height="4.5" rx="2" fill="${fillShade}" stroke="${strokeMain}" stroke-width="2"/>
+    `,
+    r: `
+      <path d="M12 10 L16 10 L16 14 L22 14 L22 10 L26 10 L26 14 L32 14 L32 10 L36 10 L36 18.5 L12 18.5 Z" fill="${fillMain}" stroke="${strokeMain}" stroke-width="2.1" stroke-linejoin="round"/>
+      <path d="M15 18.5 L33 18.5 L34.5 34.5 L13.5 34.5 Z" fill="${fillShade}" stroke="${strokeMain}" stroke-width="2.1" stroke-linejoin="round"/>
+      <rect x="11" y="34.5" width="26" height="4" rx="1.8" fill="${fillMain}" stroke="${strokeMain}" stroke-width="2"/>
+      <rect x="9" y="38.5" width="30" height="4.5" rx="2" fill="${fillShade}" stroke="${strokeMain}" stroke-width="2"/>
+    `,
+    n: `
+      <path d="M14.5 34.5 C15 27.5, 17 22.5, 21.5 19.5 L17.5 18 C15 17, 14 14.5, 15.5 12.2 C17 10, 20.5 9.5, 23 11.2 L26.5 9 L28 12.5 C33 14.5, 35.5 20.5, 33.5 27.5 C32.3 31.2, 32.5 33, 33.5 34.5 Z" fill="${fillMain}" stroke="${strokeMain}" stroke-width="2.2" stroke-linejoin="round"/>
+      <circle cx="21" cy="14.5" r="1.6" fill="${strokeMain}"/>
+      <path d="M27 15.5 C29.5 18.5, 30 23, 28.5 28" fill="none" stroke="${accentDetail}" stroke-width="1.6" stroke-linecap="round"/>
+      <rect x="11" y="34.5" width="26" height="4" rx="1.8" fill="${fillMain}" stroke="${strokeMain}" stroke-width="2"/>
+      <rect x="9" y="38.5" width="30" height="4.5" rx="2" fill="${fillShade}" stroke="${strokeMain}" stroke-width="2"/>
+    `,
+    b: `
+      <circle cx="24" cy="8.5" r="2.6" fill="${fillMain}" stroke="${strokeMain}" stroke-width="2"/>
+      <path d="M24 11.5 C17.5 15.5, 15.5 22.5, 18.5 29.5 L15.5 34.5 L32.5 34.5 L29.5 29.5 C32.5 22.5, 30.5 15.5, 24 11.5 Z" fill="${fillMain}" stroke="${strokeMain}" stroke-width="2.2" stroke-linejoin="round"/>
+      <path d="M21 18.5 L27 24.5 M27 18.5 L21 24.5" stroke="${accentDetail}" stroke-width="1.8" stroke-linecap="round"/>
+      <rect x="11" y="34.5" width="26" height="4" rx="1.8" fill="${fillShade}" stroke="${strokeMain}" stroke-width="2"/>
+      <rect x="9" y="38.5" width="30" height="4.5" rx="2" fill="${fillMain}" stroke="${strokeMain}" stroke-width="2"/>
+    `,
+    q: `
+      <circle cx="10" cy="13.5" r="2.4" fill="${fillMain}" stroke="${strokeMain}" stroke-width="1.8"/>
+      <circle cx="17" cy="10.5" r="2.4" fill="${fillMain}" stroke="${strokeMain}" stroke-width="1.8"/>
+      <circle cx="24" cy="9" r="2.6" fill="${fillMain}" stroke="${strokeMain}" stroke-width="1.8"/>
+      <circle cx="31" cy="10.5" r="2.4" fill="${fillMain}" stroke="${strokeMain}" stroke-width="1.8"/>
+      <circle cx="38" cy="13.5" r="2.4" fill="${fillMain}" stroke="${strokeMain}" stroke-width="1.8"/>
+      <path d="M11 15.5 L15.5 27 L24 13.5 L32.5 27 L37 15.5 L33.5 34.5 L14.5 34.5 Z" fill="${fillMain}" stroke="${strokeMain}" stroke-width="2.2" stroke-linejoin="round"/>
+      <line x1="15" y1="30" x2="33" y2="30" stroke="${accentDetail}" stroke-width="1.8"/>
+      <rect x="11" y="34.5" width="26" height="4" rx="1.8" fill="${fillShade}" stroke="${strokeMain}" stroke-width="2"/>
+      <rect x="9" y="38.5" width="30" height="4.5" rx="2" fill="${fillMain}" stroke="${strokeMain}" stroke-width="2"/>
+    `,
+    k: `
+      <line x1="24" y1="5.5" x2="24" y2="13.5" stroke="${strokeMain}" stroke-width="2.6" stroke-linecap="round"/>
+      <line x1="20" y1="9" x2="28" y2="9" stroke="${strokeMain}" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M16.5 21 C13.5 18.5, 13.5 14, 17 13.5 C19.5 13.2, 22 15.5, 24 18.5 C26 15.5, 28.5 13.2, 31 13.5 C34.5 14, 34.5 18.5, 31.5 21 L33.5 34.5 L14.5 34.5 Z" fill="${fillMain}" stroke="${strokeMain}" stroke-width="2.2" stroke-linejoin="round"/>
+      <path d="M19 24 L29 24" stroke="${accentDetail}" stroke-width="1.8" stroke-linecap="round"/>
+      <rect x="11" y="34.5" width="26" height="4" rx="1.8" fill="${fillShade}" stroke="${strokeMain}" stroke-width="2"/>
+      <rect x="9" y="38.5" width="30" height="4.5" rx="2" fill="${fillMain}" stroke="${strokeMain}" stroke-width="2"/>
+    `
+  };
+
+  return `<svg viewBox="0 0 48 46" aria-hidden="true">${paths[type] || paths.p}</svg>`;
+}
+
+function createPieceElement(color, type) {
+  const wrap = document.createElement('div');
+  wrap.className = `piece-graphic piece-${color}`;
+  wrap.innerHTML = getPieceSvgMarkup(color, type);
+  return wrap;
+}
+
+// ============================================================================
+// VISUAL EFFECTS: SPAWN, CAPTURE & KING CHECKMATE TIP + SHATTER + PROCEED
+// ============================================================================
+let spawnAnimKey = null;
+let pendingCheckmateSequence = null;
+let kingAnimPhase = null;
+
+function triggerSpawnEffect(r, c) {
+  spawnAnimKey = `${r},${c}`;
+  spawnFxBurst(r, c, ['#38bdf8', '#fbbf24', '#34d399']);
+}
+
+function triggerCaptureEffect(r, c, pieceObj) {
+  if (!pieceObj) return;
+  const boardEl = document.getElementById('board');
+  if (!boardEl) return;
+
+  const flipForBlack = matchMode === 'online' && localOnlineColor === 'b';
+  const visR = flipForBlack ? 7 - r : r;
+  const visC = flipForBlack ? 7 - c : c;
+  const sqEl = boardEl.children[visR * 8 + visC];
+  if (!sqEl) return;
+
+  const ghost = createPieceElement(pieceObj.color, pieceObj.type);
+  ghost.classList.add('anim-capture');
+  sqEl.appendChild(ghost);
+  setTimeout(() => ghost.remove(), 480);
+
+  spawnFxBurst(r, c, ['#ef4444', '#f97316', '#facc15']);
+}
+
+function spawnFxBurst(r, c, colors) {
+  const boardEl = document.getElementById('board');
+  if (!boardEl) return;
+
+  const flipForBlack = matchMode === 'online' && localOnlineColor === 'b';
+  const visR = flipForBlack ? 7 - r : r;
+  const visC = flipForBlack ? 7 - c : c;
+  const sqEl = boardEl.children[visR * 8 + visC];
+  if (!sqEl) return;
+
+  const centerX = sqEl.offsetLeft + sqEl.offsetWidth / 2;
+  const centerY = sqEl.offsetTop + sqEl.offsetHeight / 2;
+
+  for (let i = 0; i < 10; i++) {
+    const angle = (Math.PI * 2 * i) / 10 + (Math.random() - 0.5) * 0.35;
+    const dist = 24 + Math.random() * 28;
+    const tx = Math.cos(angle) * dist;
+    const ty = Math.sin(angle) * dist;
+    const rot = (Math.random() - 0.5) * 360;
+
+    const shard = document.createElement('div');
+    shard.className = 'fx-shard';
+    shard.style.left = `${centerX - 4}px`;
+    shard.style.top = `${centerY - 4}px`;
+    shard.style.background = colors[i % colors.length];
+    shard.style.setProperty('--tx', `${tx.toFixed(1)}px`);
+    shard.style.setProperty('--ty', `${ty.toFixed(1)}px`);
+    shard.style.setProperty('--rot', `${rot.toFixed(0)}deg`);
+    boardEl.appendChild(shard);
+    setTimeout(() => shard.remove(), 580);
+  }
+}
+
+function startKingCheckmateSequence(loserColor, title, subtitle) {
+  clearBotTimers();
+  const kingPos = findKingOnBoard(board, loserColor);
+  pendingCheckmateSequence = { loserColor, title, subtitle, kingPos };
+  kingAnimPhase = 'tip';
+
+  const bar = document.getElementById('checkmateProceedBar');
+  const txt = document.getElementById('checkmateProceedText');
+  const btn = document.getElementById('proceedAfterCheckmateBtn');
+  txt.textContent = `👑 ${loserColor === 'w' ? whitePlayerName : blackPlayerName}'s King tips over...`;
+  btn.disabled = true;
+  bar.classList.add('active');
+  renderBoard();
+
+  setTimeout(() => {
+    if (!pendingCheckmateSequence) return;
+    kingAnimPhase = 'shatter';
+    txt.textContent = `💥 The King shatters! Click Proceed to continue.`;
+    if (kingPos) {
+      spawnFxBurst(kingPos.r, kingPos.c, ['#ef4444', '#fbbf24', '#e2e8f0', '#f97316']);
+    }
+    renderBoard();
+
+    setTimeout(() => {
+      if (!pendingCheckmateSequence) return;
+      kingAnimPhase = 'done';
+      btn.disabled = false;
+      renderBoard();
+    }, 560);
+  }, 660);
+}
+
+function proceedFromCheckmateSequence() {
+  if (!pendingCheckmateSequence) return;
+  const { title, subtitle } = pendingCheckmateSequence;
+  pendingCheckmateSequence = null;
+  kingAnimPhase = null;
+  document.getElementById('checkmateProceedBar').classList.remove('active');
+  endGame(title, subtitle);
+}
+
 // ============================================================================
 // ONLINE MULTIPLAYER NETWORKING (PeerJS WebRTC + Same-Browser BroadcastChannel)
 // ============================================================================
@@ -1253,7 +1530,7 @@ function syncBotBridge() {
 
 function onBotFrameLoaded() {
   syncBotBridge();
-  if (matchMode === 'ai' && turn === 'b' && !gameOver && !pendingAbilityPlayer && !pendingPromotion) {
+  if (matchMode === 'ai' && turn === 'b' && !gameOver && !pendingAbilityPlayer && !pendingPromotion && !pendingCheckmateSequence) {
     scheduleBotTurn(false);
   }
 }
@@ -1396,16 +1673,15 @@ function scheduleBotTurn(isFollowUpAfterTactical = false) {
     runBotTurnNow();
   }, 320);
 
-  // Watchdog: if the bot ever gets stalled for > 2.5 seconds, force a valid move
   botWatchdogTimer = setTimeout(() => {
-    if (!gameOver && matchMode === 'ai' && turn === 'b' && !pendingAbilityPlayer && !pendingPromotion) {
+    if (!gameOver && !pendingCheckmateSequence && matchMode === 'ai' && turn === 'b' && !pendingAbilityPlayer && !pendingPromotion) {
       executeEmergencyBotFallbackMove();
     }
   }, 2500);
 }
 
 function executeEmergencyBotFallbackMove() {
-  if (gameOver || matchMode !== 'ai' || turn !== 'b' || pendingAbilityPlayer || pendingPromotion) return;
+  if (gameOver || pendingCheckmateSequence || matchMode !== 'ai' || turn !== 'b' || pendingAbilityPlayer || pendingPromotion) return;
 
   const fallbackAction = FALLBACK_BOT.chooseTurnAction({
     board: cloneBoard(board),
@@ -1436,7 +1712,6 @@ function executeEmergencyBotFallbackMove() {
     }
   }
 
-  // Absolute brute-force legal move scan so the bot can never freeze
   for (let r = 0; r < 8; r++) {
     for (let c = 0; c < 8; c++) {
       const piece = board[r][c];
@@ -1451,23 +1726,22 @@ function executeEmergencyBotFallbackMove() {
     }
   }
 
-  // If zero legal moves exist, evaluate checkmate/stalemate immediately
   clearBotTimers();
   evaluateBoardEndState('b');
   updateUI();
 }
 
 function runBotTurnNow() {
-  if (gameOver || matchMode !== 'ai' || turn !== 'b' || pendingAbilityPlayer || pendingPromotion) return;
+  if (gameOver || pendingCheckmateSequence || matchMode !== 'ai' || turn !== 'b' || pendingAbilityPlayer || pendingPromotion) return;
 
   try {
-    // If bot saved Citadel Bastion Queen and has a normal Queen on the board, convert it automatically
     if (savedAbilities.b.has('bastion_queen') && hasNormalQueenOnBoard(board, 'b')) {
       const qPos = findFirstNormalQueen(board, 'b');
       if (qPos) {
         board[qPos.r][qPos.c] = { type: 'q', color: 'b', bastion: true };
         savedAbilities.b.delete('bastion_queen');
         passives.b.add('bastion_queen');
+        triggerSpawnEffect(qPos.r, qPos.c);
         log(`🏰 ${blackPlayerName} activated saved Citadel Bastion Queen on their Queen!`);
         updateUI();
       }
@@ -1513,6 +1787,7 @@ function runBotTurnNow() {
         lastKingSpawnPlayerMove.b = playerMoves.b;
         enPassantTarget = null;
         botDidTacticalActionThisTurn = true;
+        triggerSpawnEffect(validSpawn.r, validSpawn.c);
         log(`${blackPlayerName} spawned a ${PIECE_NAMES[spawnType]}!`);
         updateUI();
         scheduleBotTurn(true);
@@ -1528,6 +1803,7 @@ function runBotTurnNow() {
         board[chosenSpot.r][chosenSpot.c] = { type: action.type, color: 'b', bastion: false };
         enPassantTarget = null;
         botDidTacticalActionThisTurn = true;
+        triggerSpawnEffect(chosenSpot.r, chosenSpot.c);
         log(`${blackPlayerName} bought a ${PIECE_NAMES[action.type]} for ${action.cost} coins.`);
         updateUI();
         scheduleBotTurn(true);
@@ -1551,7 +1827,6 @@ function runBotTurnNow() {
       }
     }
 
-    // If external bot returned an illegal/stale move (e.g. against a Bastion Queen), fall back immediately
     executeEmergencyBotFallbackMove();
   } catch (fatalErr) {
     console.error('Bot turn recovered from error:', fatalErr);
@@ -1827,11 +2102,6 @@ function handleResetButton() {
 // ============================================================================
 // CHESS & ARENA RULES ENGINE + EXPANDED ABILITIES (DRAFT EVERY 10 MOVES)
 // ============================================================================
-const PIECE_SYMBOLS = {
-  w: { k: '♔', q: '♕', r: '♖', b: '♗', n: '♘', p: '♙' },
-  b: { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' }
-};
-
 const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 10 };
 const PIECE_NAMES = { p: 'Pawn', n: 'Knight', b: 'Bishop', r: 'Rook', q: 'Queen', k: 'King' };
 
@@ -1880,7 +2150,7 @@ const ABILITY_POOL = [
     id: 'bounty_master',
     icon: '💰',
     title: 'War Profiteer',
-    desc: 'All captures grant +2 bonus coins on top of the 2x piece value bounty for the rest of the match.',
+    desc: 'All captures grant +2 bonus coins on top of the rounded 1.1x piece value reward for the rest of the match.',
     tag: 'Permanent Economy Passive',
     saveable: false
   },
@@ -2024,6 +2294,10 @@ function countNormalQueensOnBoard(b, color) {
 function initGame() {
   clearBotTimers();
   botDidTacticalActionThisTurn = false;
+  pendingCheckmateSequence = null;
+  kingAnimPhase = null;
+  spawnAnimKey = null;
+  document.getElementById('checkmateProceedBar').classList.remove('active');
   document.getElementById('gameOverModal').classList.remove('active');
   document.getElementById('cardModal').classList.remove('active');
   document.getElementById('promoteModal').classList.remove('active');
@@ -2106,7 +2380,7 @@ function renderSavedAbilitiesBar() {
   }
 
   section.style.display = 'block';
-  const canActLocally = isLocalPlayersTurn() && !gameOver;
+  const canActLocally = isLocalPlayersTurn() && !gameOver && !pendingCheckmateSequence;
 
   mySaved.forEach(abId => {
     const btn = document.createElement('button');
@@ -2132,7 +2406,7 @@ function renderSavedAbilitiesBar() {
 }
 
 function triggerSavedBastionQueen() {
-  if (gameOver || !isLocalPlayersTurn()) return;
+  if (gameOver || pendingCheckmateSequence || !isLocalPlayersTurn()) return;
   if (!savedAbilities[turn].has('bastion_queen')) return;
   if (!hasNormalQueenOnBoard(board, turn)) {
     log('You need a Queen on the board before activating Citadel Bastion Queen!');
@@ -2157,7 +2431,7 @@ function triggerSavedBastionQueen() {
 }
 
 function triggerSavedBastionRelocate() {
-  if (gameOver || !isLocalPlayersTurn()) return;
+  if (gameOver || pendingCheckmateSequence || !isLocalPlayersTurn()) return;
   if (!savedAbilities[turn].has('bastion_relocate')) return;
   if (!findBastionSquare(board, turn)) {
     log('You must have a Citadel Bastion Queen active on the board first!');
@@ -2206,9 +2480,10 @@ function updateUI() {
   const canSpawn = canPlayerSpawnNow(turn);
   const remSpawnMoves = getMovesUntilNextSpawn(turn);
   const spawnBtn = document.getElementById('kingSpawnBtn');
-  spawnBtn.disabled = !canSpawn || gameOver || !canActLocally;
-  document.getElementById('mergeBtn').disabled = gameOver || !canActLocally;
-  document.getElementById('splitBtn').disabled = gameOver || !canActLocally;
+  const blockedByEnd = gameOver || Boolean(pendingCheckmateSequence);
+  spawnBtn.disabled = !canSpawn || blockedByEnd || !canActLocally;
+  document.getElementById('mergeBtn').disabled = blockedByEnd || !canActLocally;
+  document.getElementById('splitBtn').disabled = blockedByEnd || !canActLocally;
 
   const unitLabel = passives[turn].has('royal_citadel') ? 'Knight' : 'Pawn';
   spawnBtn.textContent = canSpawn
@@ -2306,10 +2581,27 @@ function renderBoard() {
           sq.classList.add('in-check');
         }
 
-        const span = document.createElement('span');
-        span.textContent = PIECE_SYMBOLS[piece.color][piece.type];
-        span.className = `piece-${piece.color}`;
-        sq.appendChild(span);
+        const pieceEl = createPieceElement(piece.color, piece.type);
+
+        if (spawnAnimKey === `${r},${c}`) {
+          pieceEl.classList.add('anim-spawn');
+        }
+
+        if (
+          piece.type === 'k' &&
+          pendingCheckmateSequence &&
+          pendingCheckmateSequence.loserColor === piece.color
+        ) {
+          if (kingAnimPhase === 'tip') {
+            pieceEl.classList.add('anim-king-tip');
+          } else if (kingAnimPhase === 'shatter') {
+            pieceEl.classList.add('anim-king-shatter');
+          } else if (kingAnimPhase === 'done') {
+            pieceEl.style.opacity = '0';
+          }
+        }
+
+        sq.appendChild(pieceEl);
 
         if (piece.bastion) {
           const bBadge = document.createElement('div');
@@ -2328,6 +2620,13 @@ function renderBoard() {
       sq.onclick = () => handleSquareClick(r, c);
       boardEl.appendChild(sq);
     }
+  }
+
+  if (spawnAnimKey) {
+    const keyToClear = spawnAnimKey;
+    setTimeout(() => {
+      if (spawnAnimKey === keyToClear) spawnAnimKey = null;
+    }, 500);
   }
 }
 
@@ -2599,7 +2898,11 @@ function evaluateBoardEndState(nextPlayerColor) {
     if (inCheck) {
       const winner = nextPlayerColor === 'w' ? blackPlayerName : whitePlayerName;
       log(`👑 CHECKMATE! ${winner} wins the match!`);
-      endGame(`${winner} Wins by Checkmate!`, `Checkmate achieved on White Move ${playerMoves.w} / Black Move ${playerMoves.b}!`);
+      startKingCheckmateSequence(
+        nextPlayerColor,
+        `${winner} Wins by Checkmate!`,
+        `Checkmate achieved on White Move ${playerMoves.w} / Black Move ${playerMoves.b}!`
+      );
       return true;
     } else {
       log(`🤝 STALEMATE! Game drawn.`);
@@ -2735,7 +3038,12 @@ function processBastionAdjacentSpawn(color) {
     spawnType = Math.random() < 0.5 ? 'n' : 'b';
   }
 
+  if (occupant) {
+    triggerCaptureEffect(picked.r, picked.c, occupant);
+  }
   board[picked.r][picked.c] = { type: spawnType, color, bastion: false };
+  triggerSpawnEffect(picked.r, picked.c);
+
   const pName = color === 'w' ? whitePlayerName : blackPlayerName;
   if (occupant) {
     return `🏰 ${pName}'s Bastion Queen spawned a ${PIECE_NAMES[spawnType]} and replaced enemy ${PIECE_NAMES[occupant.type]}!`;
@@ -2744,7 +3052,7 @@ function processBastionAdjacentSpawn(color) {
 }
 
 function activateKingSpawn() {
-  if (gameOver || !canPlayerSpawnNow(turn) || !isLocalPlayersTurn()) return;
+  if (gameOver || pendingCheckmateSequence || !canPlayerSpawnNow(turn) || !isLocalPlayersTurn()) return;
   cancelAction();
   mode = 'king_spawn';
   const zones = getHighlightedZones();
@@ -2758,7 +3066,7 @@ function activateKingSpawn() {
 }
 
 function activateMergeMode() {
-  if (gameOver || !isLocalPlayersTurn()) return;
+  if (gameOver || pendingCheckmateSequence || !isLocalPlayersTurn()) return;
   cancelAction();
   mode = 'merge_select';
   mergeSelection = [];
@@ -2814,7 +3122,7 @@ function confirmMergeSelection() {
 }
 
 function activateSplitMode() {
-  if (gameOver || !isLocalPlayersTurn()) return;
+  if (gameOver || pendingCheckmateSequence || !isLocalPlayersTurn()) return;
   cancelAction();
   mode = 'split_select';
   splitSource = null;
@@ -2883,7 +3191,7 @@ function beginSplitPlacement(recipe) {
 }
 
 function selectShopPiece(type, cost) {
-  if (gameOver || !isLocalPlayersTurn()) return;
+  if (gameOver || pendingCheckmateSequence || !isLocalPlayersTurn()) return;
   if (coins[turn] < cost) {
     log(`Not enough coins! Need ${cost}, you have ${coins[turn]}.`);
     return;
@@ -2923,7 +3231,7 @@ function cancelAction() {
 }
 
 function handleSquareClick(r, c) {
-  if (gameOver || pendingPromotion || pendingAbilityPlayer) return;
+  if (gameOver || pendingCheckmateSequence || pendingPromotion || pendingAbilityPlayer) return;
   if (!isLocalPlayersTurn()) return;
   const activeName = turn === 'w' ? whitePlayerName : blackPlayerName;
 
@@ -2956,6 +3264,7 @@ function handleSquareClick(r, c) {
       board[r][c] = { type: 'q', color: turn, bastion: true };
       savedAbilities[turn].delete('bastion_queen');
       passives[turn].add('bastion_queen');
+      triggerSpawnEffect(r, c);
       const msg = `🏰 ${activeName} activated Citadel Bastion Queen on their Queen (cannot move or be captured, blocks attacks)!`;
       log(msg);
       cancelAction();
@@ -2975,6 +3284,7 @@ function handleSquareClick(r, c) {
       }
       board[r][c] = { type: 'q', color: turn, bastion: true };
       savedAbilities[turn].delete('bastion_relocate');
+      triggerSpawnEffect(r, c);
       const msg = `🌀 ${activeName} used Bastion Blink to move their Citadel Bastion Queen!`;
       log(msg);
       cancelAction();
@@ -2993,6 +3303,7 @@ function handleSquareClick(r, c) {
       lastKingSpawnPlayerMove[turn] = playerMoves[turn];
       enPassantTarget = null;
       mode = 'move';
+      triggerSpawnEffect(r, c);
       const msg = `${activeName} King spawned a ${PIECE_NAMES[spawnType]}!`;
       log(msg);
       updateUI();
@@ -3027,6 +3338,7 @@ function handleSquareClick(r, c) {
       });
       board[r][c] = { type: pendingMergeResult, color: turn, bastion: false };
       enPassantTarget = null;
+      triggerSpawnEffect(r, c);
       const msg = `${activeName} merged ${fusedCount} pieces into a ${PIECE_NAMES[pendingMergeResult]}!`;
       log(msg);
       cancelAction();
@@ -3062,6 +3374,7 @@ function handleSquareClick(r, c) {
     if (safeZones.some(s => s.r === r && s.c === c)) {
       const pieceType = pendingSplitQueue.shift();
       board[r][c] = { type: pieceType, color: turn, bastion: false };
+      triggerSpawnEffect(r, c);
 
       if (pendingSplitQueue.length === 0) {
         window._splitBackupBoard = null;
@@ -3091,6 +3404,7 @@ function handleSquareClick(r, c) {
       coins[turn] -= pendingBuy.cost;
       board[r][c] = { type: pendingBuy.type, color: turn, bastion: false };
       enPassantTarget = null;
+      triggerSpawnEffect(r, c);
       const msg = `${activeName} bought a ${PIECE_NAMES[pendingBuy.type]} for ${pendingBuy.cost} coins.`;
       log(msg);
       cancelAction();
@@ -3158,7 +3472,7 @@ function executeMove(fromR, fromC, moveObj) {
   }
 
   if (isCapture) {
-    let reward = PIECE_VALUES[defender.type] * 2;
+    let reward = Math.round(PIECE_VALUES[defender.type] * 1.1);
     if (passives[moverColor].has('bounty_master')) reward += 2;
     if (tempEffects[moverColor].warSurgeMoves > 0) reward += 4;
     coins[moverColor] += reward;
@@ -3168,6 +3482,7 @@ function executeMove(fromR, fromC, moveObj) {
       log(moveSummary);
       board[toR][toC] = null;
       finalizeMove(moverColor, isCapture, isPawnMove, moveSummary);
+      triggerCaptureEffect(toR, toC, defender);
       return;
     } else if (moveObj.enPassant) {
       board[moveObj.epCapturedR][moveObj.epCapturedC] = null;
@@ -3175,11 +3490,17 @@ function executeMove(fromR, fromC, moveObj) {
       board[fromR][fromC] = null;
       moveSummary = `${activeName} captured Pawn en passant (+${reward} coins)!`;
       log(moveSummary);
+      finalizeMove(moverColor, isCapture, isPawnMove, moveSummary);
+      triggerCaptureEffect(moveObj.epCapturedR, moveObj.epCapturedC, defender);
+      return;
     } else {
       board[toR][toC] = attacker;
       board[fromR][fromC] = null;
       moveSummary = `${activeName} captured ${PIECE_NAMES[defender.type]} (+${reward} coins)!`;
       log(moveSummary);
+      finalizeMove(moverColor, isCapture, isPawnMove, moveSummary);
+      triggerCaptureEffect(toR, toC, defender);
+      return;
     }
   } else if (moveObj.castle) {
     const homeRow = moverColor === 'w' ? 7 : 0;
@@ -3199,6 +3520,7 @@ function executeMove(fromR, fromC, moveObj) {
     if (matchMode === 'ai' && moverColor === 'b') {
       const promoType = moveObj.promotion || 'q';
       board[toR][toC].type = promoType;
+      triggerSpawnEffect(toR, toC);
       moveSummary = `${blackPlayerName} promoted Pawn to ${PIECE_NAMES[promoType]}!`;
       log(moveSummary);
       finalizeMove(moverColor, isCapture, isPawnMove, moveSummary);
@@ -3216,10 +3538,10 @@ function openPromotionModal(color) {
   const container = document.getElementById('promoteOptions');
   container.innerHTML = '';
   const choices = [
-    { type: 'q', icon: PIECE_SYMBOLS[color].q, name: 'Queen' },
-    { type: 'r', icon: PIECE_SYMBOLS[color].r, name: 'Rook' },
-    { type: 'b', icon: PIECE_SYMBOLS[color].b, name: 'Bishop' },
-    { type: 'n', icon: PIECE_SYMBOLS[color].n, name: 'Knight' }
+    { type: 'q', name: 'Queen' },
+    { type: 'r', name: 'Rook' },
+    { type: 'b', name: 'Bishop' },
+    { type: 'n', name: 'Knight' }
   ];
 
   choices.forEach(item => {
@@ -3227,16 +3549,17 @@ function openPromotionModal(color) {
     card.className = 'card';
     card.innerHTML = `
       <div>
-        <div class="card-icon">${item.icon}</div>
+        <div class="card-icon"><div class="piece-graphic piece-${color}" style="width:42px;height:42px;">${getPieceSvgMarkup(color, item.type)}</div></div>
         <div class="card-title">${item.name}</div>
         <div class="card-desc">Promote Pawn to ${item.name}</div>
       </div>
     `;
     card.onclick = () => {
       board[pendingPromotion.r][pendingPromotion.c].type = item.type;
-      const { color: pColor, isCapture, isPawnMove } = pendingPromotion;
+      const { r: pR, c: pC, color: pColor, isCapture, isPawnMove } = pendingPromotion;
       pendingPromotion = null;
       document.getElementById('promoteModal').classList.remove('active');
+      triggerSpawnEffect(pR, pC);
       const promoLog = `${pColor === 'w' ? whitePlayerName : blackPlayerName} promoted Pawn to ${item.name}!`;
       log(promoLog);
       finalizeMove(pColor, isCapture, isPawnMove, promoLog);
@@ -3287,7 +3610,7 @@ function finalizeMove(moverColor, isCapture, isPawnMove, moveSummary = '') {
   } else {
     updateUI();
     broadcastCurrentGameState(moveSummary);
-    if (matchMode === 'ai' && turn === 'b' && !gameOver) {
+    if (matchMode === 'ai' && turn === 'b' && !gameOver && !pendingCheckmateSequence) {
       scheduleBotTurn(false);
     }
   }
@@ -3304,7 +3627,7 @@ function applyChosenAbilityForPlayer(player, card, priorLog = '') {
     document.getElementById('cardModal').classList.remove('active');
     updateUI();
     broadcastCurrentGameState(priorLog ? `${priorLog} | ${abLog}` : abLog);
-    if (matchMode === 'ai' && turn === 'b' && !gameOver) {
+    if (matchMode === 'ai' && turn === 'b' && !gameOver && !pendingCheckmateSequence) {
       scheduleBotTurn(false);
     }
     return;
@@ -3323,7 +3646,7 @@ function applyChosenAbilityForPlayer(player, card, priorLog = '') {
 
   updateUI();
   broadcastCurrentGameState(priorLog ? `${priorLog} | ${abLog}` : abLog);
-  if (matchMode === 'ai' && turn === 'b' && !gameOver) {
+  if (matchMode === 'ai' && turn === 'b' && !gameOver && !pendingCheckmateSequence) {
     scheduleBotTurn(false);
   }
 }
@@ -3393,6 +3716,9 @@ function inBounds(r, c) {
 
 function endGame(title, subtitle) {
   clearBotTimers();
+  pendingCheckmateSequence = null;
+  kingAnimPhase = null;
+  document.getElementById('checkmateProceedBar').classList.remove('active');
   gameOver = true;
   document.getElementById('winnerTitle').textContent = title;
   document.getElementById('winnerSubtitle').textContent = subtitle;
